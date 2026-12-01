@@ -172,6 +172,25 @@ export function saberFigure(data: SaberProData, competency: SaberCompetency, yea
   return { year, evaluated, mean, official, shown: official ?? mean, national, levels, leveled, histogram };
 }
 
+/** Cifra del país (ámbito "nacional") para un año y una competencia; `null` si no hay promedio. */
+export function saberNationalFigure(data: SaberProData, competency: SaberCompetency, year: number): SaberFigure | null {
+  const row = data.results.find((r) => r.year === year && r.competency === competency && r.scope === "nacional");
+  if (!row || row.mean === null) return null;
+  const mean = Number(row.mean);
+  const levels = row.levels ?? {};
+  return {
+    year,
+    evaluated: row.evaluated ?? 0,
+    mean,
+    official: mean,
+    shown: mean,
+    national: mean,
+    levels,
+    leveled: Object.values(levels).reduce((a, b) => a + b, 0),
+    histogram: row.histogram ?? {},
+  };
+}
+
 /** Participación en niveles altos (0-100), o null sin niveles. */
 export function highShare(figure: SaberFigure | null, competency: SaberCompetency): number | null {
   const scale = levelScale(competency);

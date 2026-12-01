@@ -9,14 +9,19 @@
    Acciones (POST, JSON):
      identidad   { site, firma }                        → quién es, su rol y sus cursos
      preguntar   { site, firma, question, history }     → flujo SSE (meta, delta, done)
+     aviso       { site, firma }                        → alerta temprana del profesor (fase 3)
 
    Responde siempre con Pilo Astra, en el servidor propio de la universidad: lo
    que se hable del aula no sale a un proveedor externo. Busca en la memoria del
    espacio «ensenanza» (los documentos cargados) por palabras y, si los
    embeddings salen del servidor de Astra (0298), también por significado.
 
-   Fase 1: sin notas, entregas ni listas de estudiantes. Va aparte de pilo-ia:
-   desplegarla o cambiarla no toca el Pilo de siempre.
+   Fase 2: cuando la pregunta habla de notas o entregas, lee Moodle por su
+   servicio web (lista cerrada de moodle.ts) con el usuario y el curso que dice
+   la firma, nunca con lo que diga el chat. El estudiante solo ve lo suyo y sin
+   lo oculto; el profesor, el libro de su curso. Las cifras las calcula notas.ts.
+
+   Va aparte de pilo-ia: desplegarla o cambiarla no toca el Pilo de siempre.
    ========================================================================== */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.58.0";
@@ -36,6 +41,23 @@ import {
   type AulaIdentidad,
   type AulaPasaje,
 } from "./aula.ts";
+import { moodleFault, moodleForm, moodleRestUrl, privateAddress, type AulaMoodleFn } from "./moodle.ts";
+import {
+  DATOS_RULE,
+  auditBlock,
+  courseStats,
+  pickCategories,
+  programBlock,
+  studentBlock,
+  studentSummary,
+  teacherAudit,
+  upcoming,
+  wantsGrades,
+  wantsProgram,
+  type Assignment,
+  type CourseStats,
+  type UserGrades,
+} from "./notas.ts";
 
 const SPACE = "ensenanza";
 const EMBED_DIM = 1024;
@@ -164,6 +186,195 @@ async function searchMemory(q: string): Promise<AulaPasaje[]> {
   return out;
 }
 
+/* --- Moodle (fase 2) ---------------------------------------------------------------------- */
+
+const MOODLE_MS = 15_000;
+
+/** La dirección revisada y el token de un sitio. El token nunca sale de aquí. */
+async function moodleOf(site: string): Promise<{ url: string; token: string } | { why: string }> {
+  const [{ data: row }, { data: secret }] = await Promise.all([
+    admin.from("pilo_moodle_sites").select("url, enabled").eq("space", SPACE).eq("id", site).maybeSingle(),
+    admin.from("pilo_moodle_site_secret").select("token").eq("space", SPACE).eq("site", site).maybeSingle(),
+  ]);
+  const rest = moodleRestUrl((row as { url?: string } | null)?.url);
+  const token = String((secret as { token?: string } | null)?.token ?? "").trim();
+  if (!rest) return { why: "la dirección de Moodle no es válida" };
+  if (!token) return { why: "falta el token del servicio de Moodle" };
+  const dns = (Deno as unknown as { resolveDns?: (host: string, type: string) => Promise<unknown[]> }).resolveDns;
+  // MOODLE_HOSTS_INTERNOS: la misma lista que usa pilo-ia. Dominios que la administración del
+  // servidor sabe que viven en la red de la institución (su DNS da una IP privada). Solo esos,
+  // por nombre exacto; los demás siguen sin poder llevar a una red interna.
+  const trusted = (Deno.env.get("MOODLE_HOSTS_INTERNOS") ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
+  if (typeof dns === "function" && !trusted.includes(rest.host)) {
+    const found = await Promise.all(["A", "AAAA"].map((t) => dns(rest.host, t).then((l) => (Array.isArray(l) ? l.map(String) : []), () => [] as string[])));
+    if (found.flat().some(privateAddress)) return { why: "la dirección de Moodle lleva a una red interna" };
+  }
+  return { url: rest.url, token };
+}
+
+async function moodleCall(m: { url: string; token: string }, fn: AulaMoodleFn, params: Record<string, string | number | (string | number)[]>): Promise<unknown> {
+  const body = moodleForm(m.token, fn, params);
+  if (!body) throw new Error("función no permitida");
+  const r = await fetch(m.url, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+    redirect: "manual",
+    signal: AbortSignal.timeout(MOODLE_MS),
+  });
+  if (r.status !== 200) {
+    await r.body?.cancel();
+    throw new Error(`Moodle respondió ${r.status}`);
+  }
+  const data = await r.json();
+  const fault = moodleFault(data, m.token);
+  if (fault) throw new Error(`${fault.code}: ${fault.message}`);
+  return data;
+}
+
+/** Lo calculado de un curso, dos minutos en memoria por persona: preguntar seguido no vuelve a Moodle. */
+const gradeCache = new Map<string, { at: number; block: string }>();
+
+/**
+ * El bloque [DATOS] para la pregunta, o null si no hace falta. El curso y el usuario salen
+ * de la firma: el estudiante, el suyo; el profesor, todo el curso donde es profesor.
+ */
+async function gradesFor(id: AulaIdentidad, question: string): Promise<{ block: string; detail: string } | { error: string } | null> {
+  const curso = id.curso;
+  if (!curso || id.rol === "direccion" || !wantsGrades(question)) return null;
+  const teacher = curso.rol === "profesor";
+  const key = `${id.site}:${curso.id}:${teacher ? "curso" : id.user}`;
+  const hit = gradeCache.get(key);
+  if (hit && Date.now() - hit.at < 120_000) return { block: hit.block, detail: "notas (recientes)" };
+  const m = await moodleOf(id.site);
+  if ("why" in m) return { error: m.why };
+  try {
+    if (teacher) {
+      const data = (await moodleCall(m, "gradereport_user_get_grade_items", { courseid: curso.id, userid: 0 })) as { usergrades?: UserGrades[] };
+      const users = Array.isArray(data?.usergrades) ? data.usergrades : [];
+      if (!users.length) return { error: "Moodle no devolvió calificaciones de este curso" };
+      const block = auditBlock(curso.nombre, teacherAudit(users));
+      gradeCache.set(key, { at: Date.now(), block });
+      return { block, detail: `libro de ${users.length} estudiantes` };
+    }
+    const [grades, assigns] = await Promise.all([
+      moodleCall(m, "gradereport_user_get_grade_items", { courseid: curso.id, userid: id.user }) as Promise<{ usergrades?: UserGrades[] }>,
+      (moodleCall(m, "mod_assign_get_assignments", { courseids: [curso.id] }) as Promise<{ courses?: { assignments?: Assignment[] }[] }>).catch(() => ({ courses: [] })),
+    ]);
+    const mine = grades?.usergrades?.find((u) => u.userid === id.user);
+    if (!mine) return { error: "Moodle no devolvió sus notas en este curso" };
+    const list = (assigns?.courses?.[0]?.assignments ?? []).map((a) => ({ id: Number(a.id), name: String(a.name ?? ""), duedate: Number(a.duedate) || 0 }));
+    const block = studentBlock(curso.nombre, studentSummary(mine), upcoming(list, mine.gradeitems, Math.floor(Date.now() / 1000)));
+    gradeCache.set(key, { at: Date.now(), block });
+    if (gradeCache.size > 2000) for (const [k, v] of gradeCache) if (Date.now() - v.at > 120_000) gradeCache.delete(k);
+    return { block, detail: "sus notas" };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 160) : "no se pudo leer Moodle" };
+  }
+}
+
+/* --- Dirección: el programa (fase 3) ------------------------------------------------------- */
+
+/** Cursos que se leen como máximo por programa, cuántos a la vez y el tiempo total. */
+const PROGRAM_COURSES = 40;
+const PROGRAM_PARALLEL = 6;
+const PROGRAM_MS = 45_000;
+const programCache = new Map<string, { at: number; block: string }>();
+
+/** Las cifras agregadas de una categoría (programa) y sus subcategorías. Diez minutos en memoria. */
+async function programOf(m: { url: string; token: string }, site: string, cat: { id: number; nombre: string }): Promise<string> {
+  const key = `${site}:cat:${cat.id}`;
+  const hit = programCache.get(key);
+  if (hit && Date.now() - hit.at < 600_000) return hit.block;
+  const t0 = Date.now();
+  const cats = (await moodleCall(m, "core_course_get_categories", { "criteria[0][key]": "id", "criteria[0][value]": cat.id, addsubcategories: 1 })) as { id: number }[];
+  const ids = (Array.isArray(cats) ? cats.map((c) => Number(c.id)).filter(Boolean) : [cat.id]).slice(0, 12);
+  const lists = await Promise.all(
+    ids.map((id) =>
+      (moodleCall(m, "core_course_get_courses_by_field", { field: "category", value: id }) as Promise<{ courses?: { id: number; fullname: string; visible?: number }[] }>).then(
+        (r) => r?.courses ?? [],
+        () => [],
+      ),
+    ),
+  );
+  const courses = lists.flat().filter((c) => c.visible !== 0);
+  const take = courses.slice(0, PROGRAM_COURSES);
+  const stats: CourseStats[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < take.length && Date.now() - t0 < PROGRAM_MS) {
+      const c = take[next++];
+      try {
+        const data = (await moodleCall(m, "gradereport_user_get_grade_items", { courseid: c.id, userid: 0 })) as { usergrades?: UserGrades[] };
+        const users = Array.isArray(data?.usergrades) ? data.usergrades : [];
+        if (users.length) stats.push(courseStats(c.fullname, users));
+      } catch {
+        /* un curso que no se deja leer no tumba el resumen */
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: PROGRAM_PARALLEL }, worker));
+  const block = programBlock(cat.nombre, stats, stats.length, courses.length);
+  programCache.set(key, { at: Date.now(), block });
+  return block;
+}
+
+/** El bloque [DATOS] de Dirección: el programa que nombra la pregunta, o la lista para que elija. */
+async function programFor(id: AulaIdentidad, question: string): Promise<{ block: string; detail: string } | { error: string } | null> {
+  if (id.rol !== "direccion" || !id.categorias.length || !wantsProgram(question)) return null;
+  const chosen = pickCategories(question, id.categorias);
+  if (!chosen.length) {
+    const list = id.categorias.map((c) => `- ${c.nombre}`).join("\n");
+    return { block: `[DATOS]\nPuede consultar varios programas y la pregunta no dice cuál. Pídele que elija uno de estos:\n${list}\n[/DATOS]`, detail: "elegir programa" };
+  }
+  const m = await moodleOf(id.site);
+  if ("why" in m) return { error: m.why };
+  try {
+    const blocks = await Promise.all(chosen.map((c) => programOf(m, id.site, c)));
+    return { block: blocks.join("\n\n"), detail: `${chosen.length} programa${chosen.length > 1 ? "s" : ""}` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 160) : "no se pudo leer Moodle" };
+  }
+}
+
+/* --- Alerta temprana para el profesor (fase 3) -------------------------------------------- */
+
+const avisoCache = new Map<string, { at: number; aviso: string | null }>();
+
+/**
+ * Al abrir a Pilo en un curso donde es profesor: cuántos estudiantes van bajo la nota de
+ * aprobar y cuántas notas faltan en actividades ya calificadas para otros. Solo conteos;
+ * los nombres los pide el profesor en el chat. Diez minutos en memoria por curso.
+ */
+async function avisoFor(id: AulaIdentidad): Promise<string | null> {
+  const curso = id.curso;
+  if (!curso || curso.rol !== "profesor") return null;
+  const key = `${id.site}:${curso.id}`;
+  const hit = avisoCache.get(key);
+  if (hit && Date.now() - hit.at < 600_000) return hit.aviso;
+  const m = await moodleOf(id.site);
+  if ("why" in m) return null;
+  let aviso: string | null = null;
+  try {
+    const data = (await moodleCall(m, "gradereport_user_get_grade_items", { courseid: curso.id, userid: 0 })) as { usergrades?: UserGrades[] };
+    const users = Array.isArray(data?.usergrades) ? data.usergrades : [];
+    if (users.length) {
+      const st = courseStats(curso.nombre, users);
+      const faltan = teacherAudit(users).items.filter((i) => i.calificadas > 0).reduce((a, i) => a + i.vacias, 0);
+      const partes = [
+        st.enRiesgo ? `${st.enRiesgo} ${st.enRiesgo === 1 ? "estudiante va" : "estudiantes van"} bajo la nota de aprobar en lo calificado` : "",
+        faltan ? `hay ${faltan} ${faltan === 1 ? "nota vacía" : "notas vacías"} en actividades que ya calificó a otros` : "",
+        st.pesosRaros ? "los pesos de evaluación no suman 100 %" : "",
+      ].filter(Boolean);
+      if (partes.length) aviso = `En ${curso.nombre}: ${partes.join("; ")}.`;
+    }
+  } catch {
+    aviso = null;
+  }
+  avisoCache.set(key, { at: Date.now(), aviso });
+  return aviso;
+}
+
 /* --- Preguntar ---------------------------------------------------------------------------- */
 
 async function ask(id: AulaIdentidad, body: Record<string, unknown>, request: Request): Promise<Response> {
@@ -179,8 +390,19 @@ async function ask(id: AulaIdentidad, body: Record<string, unknown>, request: Re
   if (!destino) {
     return json({ error: "Pilo en el Aula responde con Pilo Astra y el servidor aún no está conectado.", advice: "La administración debe poner la dirección, la clave y el modelo de Astra en Pilo Work.", code: "sin_ia" }, 503);
   }
-  const pasajes = await searchMemory(question).catch(() => [] as AulaPasaje[]);
-  const messages = buildAulaMessages(id, pasajes, question, cleanHistory(body.history), todayText());
+  const [pasajes, grades] = await Promise.all([
+    searchMemory(question).catch(() => [] as AulaPasaje[]),
+    (id.rol === "direccion" ? programFor(id, question) : gradesFor(id, question)).catch((e) => ({ error: String(e).slice(0, 160) })),
+  ]);
+  const datos =
+    grades && "block" in grades
+      ? { block: grades.block, rule: DATOS_RULE }
+      : grades
+        ? { block: "[DATOS]\nNo se pudieron leer los datos de Moodle en este momento.\n[/DATOS]", rule: DATOS_RULE }
+        : null;
+  // Sin cifras en la bitácora: solo si se leyó Moodle y, si falló, por qué.
+  if (grades && "error" in grades) console.warn(`[pilo-aula] moodle ${id.site}: ${grades.error}`);
+  const messages = buildAulaMessages(id, pasajes, question, cleanHistory(body.history), todayText(), datos);
   const solo: Destinos = { principal: destino, apoyo: null, orden: { rapido: [destino], capacidad: [destino] } };
   const { response, error } = await llamar(
     solo,
@@ -224,7 +446,10 @@ async function ask(id: AulaIdentidad, body: Record<string, unknown>, request: Re
             kind: "ia",
             text,
             sources: used,
-            trail: [{ step: "aula", status: "ai", detail: `${id.rol}${id.curso ? ` · curso ${id.curso.id}` : ""} · ${pasajes.length} pasajes`, ms: Date.now() - t0 }],
+            trail: [
+              { step: "aula", status: "ai", detail: `${id.rol}${id.curso ? ` · curso ${id.curso.id}` : ""} · ${pasajes.length} pasajes`, ms: Date.now() - t0 },
+              ...(grades ? [{ step: "moodle", status: "block" in grades ? "ok" : "skip", detail: "block" in grades ? grades.detail : "no se pudo leer Moodle", ms: 0 }] : []),
+            ],
             rol: id.rol,
           });
         }
@@ -265,6 +490,7 @@ Deno.serve(async (request) => {
       return json({ ok: true, nombre: id.nombre, rol: id.rol, curso: id.curso, cursos: id.cursos, exp: id.exp });
     }
     if (body.action === "preguntar") return await ask(id, body, request);
+    if (body.action === "aviso") return json({ ok: true, aviso: await avisoFor(id).catch(() => null) });
     return json({ error: "Acción desconocida." }, 400);
   } catch (e) {
     console.error(`[pilo-aula] ${e instanceof Error ? e.message : e}`);

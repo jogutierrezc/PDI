@@ -70,6 +70,14 @@ describe("la credencial del aula (0299)", () => {
     expect(await verifyAulaToken(await signAulaToken(base, short), short, "aula-bga", NOW)).toBeNull();
   });
 
+  it("las categorías de Dirección solo viajan con el rol de dirección", async () => {
+    const cats = [{ id: 7, nombre: "Ingeniería / Sistemas" }, { id: 7, nombre: "repetida" }, { id: "x", nombre: "mala" }];
+    const dir = await verifyAulaToken(await signAulaToken({ ...base, rol: "direccion", curso: null, categorias: cats }, KEY), KEY, "aula-bga", NOW);
+    expect(dir?.categorias).toEqual([{ id: 7, nombre: "Ingeniería / Sistemas" }]);
+    const est = await verifyAulaToken(await signAulaToken({ ...base, categorias: cats }, KEY), KEY, "aula-bga", NOW);
+    expect(est?.categorias).toEqual([]);
+  });
+
   it("limpia los cursos: sin repetidos, sin roles raros y con tope", async () => {
     const cursos = [...Array(40)].map((_, i) => ({ id: i + 1, nombre: `Curso ${i + 1}`, rol: "estudiante" }));
     const id = await verifyAulaToken(await signAulaToken({ ...base, cursos: [...cursos, cursos[0], { id: 99, nombre: "X", rol: "rector" }] }, KEY), KEY, "aula-bga", NOW);

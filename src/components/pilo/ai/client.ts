@@ -579,6 +579,23 @@ export async function askAulaStream(question: string, history: { q: string; a: s
   return readAskResponse(response, handlers);
 }
 
+/** La alerta temprana del profesor al abrir a Pilo en su curso (fase 3). Nunca falla hacia fuera: sin aviso, null. */
+export async function aulaAviso(aula: { site: string; firma: string }): Promise<string | null> {
+  const base = (import.meta.env.VITE_SUPABASE_URL ?? "http://localhost:54321").replace(/\/+$/, "");
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "public-anon-key";
+  try {
+    const r = await fetch(`${base}/functions/v1/pilo-aula`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+      body: JSON.stringify({ action: "aviso", site: aula.site, firma: aula.firma }),
+    });
+    const data = r.ok ? ((await r.json()) as { aviso?: unknown }) : null;
+    return typeof data?.aviso === "string" && data.aviso ? data.aviso : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * La lectura de una página anfitriona, para la bandeja de la administración
  * (0127). Va aparte de la pregunta y una sola vez por página: la administración

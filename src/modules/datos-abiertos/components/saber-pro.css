@@ -701,3 +701,38 @@
   .od-saber__competency,
   .od-saber__clear { transition: none; }
 }
+
+/* Ámbito: UDES Global · Nacional · Campus Bucaramanga */
+.od-saber__scope {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: 2px;
+  margin-bottom: var(--space-3);
+  background: var(--od-board-raised);
+  border-radius: var(--radius-xs);
+}
+
+.od-saber__scope-btn {
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  color: var(--od-board-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.od-saber__scope-btn[aria-checked="true"] {
+  color: var(--od-signal-ink);
+  background: var(--od-signal);
+}
+
+.od-saber__scope-btn:focus-visible {
+  outline: 2px solid var(--brand-blue);
+  outline-offset: 2px;
+}

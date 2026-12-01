@@ -13,6 +13,9 @@
 export const AULA_MOODLE_FNS = [
   "gradereport_user_get_grade_items",
   "mod_assign_get_assignments",
+  // Fase 3 (Dirección): las subcategorías y los cursos de un programa.
+  "core_course_get_categories",
+  "core_course_get_courses_by_field",
 ] as const;
 export type AulaMoodleFn = (typeof AULA_MOODLE_FNS)[number];
 

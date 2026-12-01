@@ -37,6 +37,7 @@ import {
   levelScale,
   saberCatalog,
   saberFigure,
+  saberNationalFigure,
   saberGapRows,
   saberGapTone,
   saberLevelTone,
@@ -87,12 +88,15 @@ function useSaberState(data: SaberProData) {
 
   const rawCompetency = read("sp") as SaberCompetency;
   const competency = SABER_COMPETENCIES.some((c) => c.key === rawCompetency) ? rawCompetency : "global";
+  // Ámbito: UDES global (sin sede), el país o el campus Bucaramanga. «Nacional»
+  // pisa los demás cortes: el país no tiene sedes, facultades ni programas.
+  const national = read("sp-ambito") === "nacional";
   const rawView = read("sp-vista") as SaberView;
-  const view = VIEWS.some((v) => v.value === rawView) ? rawView : "niveles";
+  const view = VIEWS.some((v) => v.value === rawView) && !(national && (rawView === "brecha" || rawView === "pais")) ? rawView : "niveles";
 
-  const campus = catalog.campuses.includes(read("sp-sede")) ? read("sp-sede") : "";
+  const campus = !national && catalog.campuses.includes(read("sp-sede")) ? read("sp-sede") : "";
   const faculties = catalog.faculties.filter((f) => !campus || f.programs.some((p) => p.campuses.includes(campus)));
-  const faculty = faculties.some((f) => f.name === read("sp-facultad")) ? read("sp-facultad") : "";
+  const faculty = !national && faculties.some((f) => f.name === read("sp-facultad")) ? read("sp-facultad") : "";
   // Un programa es de una sede: Derecho de Cúcuta y Derecho de Valledupar son
   // programas distintos (otro código SNIES) y nunca se suman entre sí.
   const programs = faculties
@@ -125,11 +129,12 @@ function useSaberState(data: SaberProData) {
   const panoYear = allYears.includes(rawYear) ? rawYear : allYears[allYears.length - 1];
   const panoEvolution = read("sp-pano") === "evo";
   const panoHighlight = read("sp-resalta");
-  return { catalog, competency, view, campus, faculty, program, faculties, programs, filter, set, panoYear, panoEvolution, panoHighlight };
+  return { catalog, national, competency, view, campus, faculty, program, faculties, programs, filter, set, panoYear, panoEvolution, panoHighlight };
 }
 
 /** Cómo se llama el corte: "Medicina · Cúcuta", "Ciencias Sociales", "UDES". */
-function scopeName(filter: SaberFilter) {
+function scopeName(filter: SaberFilter, national = false) {
+  if (national) return "Colombia";
   if (filter.program) return filter.campus ? `${filter.program} · ${filter.campus}` : filter.program;
   if (filter.faculty) return filter.campus ? `${filter.faculty} · ${filter.campus}` : filter.faculty;
   if (filter.campus) return `UDES ${filter.campus}`;
@@ -140,18 +145,23 @@ function scopeName(filter: SaberFilter) {
 
 export function SaberProBlock({ data, anchor, title, csv }: { data: SaberProData; anchor: string; title?: string; csv?: CsvSource }) {
   const state = useSaberState(data);
-  const { competency, view, filter, set } = state;
+  const { competency, view, filter, set, national } = state;
   const years = useMemo(() => saberYears(data), [data]);
   const info = competencyInfo(competency);
 
   const figures = useMemo(
-    () => years.map((year) => saberFigure(data, competency, year, filter)),
+    () => years.map((year) => (national ? saberNationalFigure(data, competency, year) : saberFigure(data, competency, year, filter))),
     // El filtro se reconstruye en cada render; sus tres cadenas son la identidad real.
-    [data, competency, years, filter.campus, filter.faculty, filter.program],
+    [data, competency, years, national, filter.campus, filter.faculty, filter.program],
   );
   const latest = [...figures].reverse().find((f): f is SaberFigure => f !== null) ?? null;
-  const name = scopeName(filter);
+  const name = scopeName(filter, national);
   const filtered = Boolean(filter.campus || filter.faculty || filter.program);
+  const hasBucaramanga = state.catalog.campuses.includes("Bucaramanga");
+  const ambito = national ? "nacional" : filter.campus === "Bucaramanga" && !filter.faculty && !filter.program ? "bucaramanga" : filtered ? "otro" : "global";
+  const views = national ? VIEWS.filter((v) => v.value === "niveles" || v.value === "evolucion") : VIEWS;
+  const pickAmbito = (value: string) =>
+    set({ "sp-ambito": value === "nacional" ? "nacional" : "", "sp-sede": value === "bucaramanga" ? "Bucaramanga" : "", "sp-facultad": "", "sp-programa": "" });
 
   if (years.length === 0) return null;
 
@@ -163,7 +173,7 @@ export function SaberProBlock({ data, anchor, title, csv }: { data: SaberProData
             <h2 id={anchor}>{title || data.title}</h2>
             {data.description && <p>{data.description}</p>}
           </div>
-          <ViewSwitch label="Vista de los resultados" value={view} onChange={(v) => set({ "sp-vista": v === "niveles" ? "" : v })} options={VIEWS} />
+          <ViewSwitch label="Vista de los resultados" value={view} onChange={(v) => set({ "sp-vista": v === "niveles" ? "" : v })} options={views} />
         </header>
 
         <div className="od-saber__board">
@@ -185,6 +195,19 @@ export function SaberProBlock({ data, anchor, title, csv }: { data: SaberProData
             ))}
           </div>
 
+          <div className="od-saber__scope" role="radiogroup" aria-label="Ámbito de los resultados">
+            {[
+              { value: "global", label: "UDES Global" },
+              { value: "nacional", label: "Nacional" },
+              ...(hasBucaramanga ? [{ value: "bucaramanga", label: "Campus Bucaramanga" }] : []),
+            ].map((o) => (
+              <button key={o.value} type="button" role="radio" aria-checked={ambito === o.value} className="od-saber__scope-btn" onClick={() => pickAmbito(o.value)}>
+                {o.label}
+              </button>
+            ))}
+          </div>
+
+          {!national && (
           <div className="od-saber__filters">
             <label className="od-select">
               <span>Sede</span>
@@ -231,8 +254,9 @@ export function SaberProBlock({ data, anchor, title, csv }: { data: SaberProData
               </button>
             )}
           </div>
+          )}
 
-          <Arrivals figure={latest} figures={figures} competency={competency} name={name} />
+          <Arrivals figure={latest} figures={figures} competency={competency} name={name} national={national} />
         </div>
 
         {view === "niveles" && (
@@ -262,7 +286,7 @@ export function SaberProBlock({ data, anchor, title, csv }: { data: SaberProData
           </ChartFrame>
         )}
         {view === "evolucion" && (
-          <ChartFrame title={`Promedio · ${info.label}`} subtitle={`${name} frente al país`} source={data.source} exportName={`saber-pro-evolucion-${competency}`} csv={csv}>
+          <ChartFrame title={`Promedio · ${info.label}`} subtitle={national ? "Promedio nacional por año" : `${name} frente al país`} source={data.source} exportName={`saber-pro-evolucion-${competency}`} csv={csv}>
             <LineChart
               label={`Promedio de ${info.label} de ${name} y promedio nacional por año`}
               years={years}
@@ -270,7 +294,7 @@ export function SaberProBlock({ data, anchor, title, csv }: { data: SaberProData
               unit="puntos"
               selectedYear={latest?.year ?? years[years.length - 1]}
               series={[
-                { id: "udes", label: name, color: "var(--od-series-1)", values: figures.map((f) => f?.shown ?? null) },
+                ...(national ? [] : [{ id: "udes", label: name, color: "var(--od-series-1)", values: figures.map((f) => f?.shown ?? null) }]),
                 { id: "nacional", label: "Promedio nacional", color: "var(--od-series-total)", dashed: true, values: figures.map((f) => f?.national ?? null) },
               ]}
             />
@@ -325,7 +349,9 @@ function Arrivals({
   figures,
   competency,
   name,
+  national = false,
 }: {
+  national?: boolean;
   figure: SaberFigure | null;
   figures: (SaberFigure | null)[];
   competency: SaberCompetency;
@@ -360,6 +386,7 @@ function Arrivals({
           </span>
         </dd>
       </div>
+      {!national && (
       <div className="od-saber__arrival">
         <dt>Promedio nacional · {figure.year}</dt>
         <dd>
@@ -374,6 +401,7 @@ function Arrivals({
           )}
         </dd>
       </div>
+      )}
       {scale && leveled && (
         <div className="od-saber__arrival">
           <dt>En {scale.highLabel} · {leveled.year}</dt>

@@ -27,7 +27,8 @@ $capabilities = [
     'local/pilo:direccion' => [
         'riskbitmask' => RISK_PERSONAL,
         'captype' => 'read',
-        'contextlevel' => CONTEXT_SYSTEM,
+        // Se puede dar en el sistema (toda la universidad) o en una categoría (una facultad o un programa).
+        'contextlevel' => CONTEXT_COURSECAT,
         'archetypes' => [
             'manager' => CAP_ALLOW,
         ],

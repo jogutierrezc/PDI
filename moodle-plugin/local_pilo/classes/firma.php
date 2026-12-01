@@ -29,6 +29,9 @@ class firma {
     /** Cursos que viajan como máximo. */
     const MAX_CURSOS = 25;
 
+    /** Categorías (programas) que viajan como máximo para Dirección. */
+    const MAX_CATEGORIAS = 25;
+
     /**
      * ¿El plugin está listo para firmar? Encendido, con sitio, clave y dirección https.
      *
@@ -108,9 +111,19 @@ class firma {
             }
         }
 
+        // Dirección (fase 3): las categorías donde tiene local/pilo:direccion, con su ruta
+        // («Facultad / Programa»). Se puede asignar en el sistema o en una categoría.
+        $categorias = [];
+        foreach (\core_course_category::make_categories_list('local/pilo:direccion') as $catid => $ruta) {
+            $categorias[] = ['id' => (int)$catid, 'nombre' => self::texto($ruta, \context_coursecat::instance($catid))];
+            if (count($categorias) >= self::MAX_CATEGORIAS) {
+                break;
+            }
+        }
+
         if ($curso) {
             $rol = $curso['rol'];
-        } else if (has_capability('local/pilo:direccion', $sys)) {
+        } else if ($categorias) {
             $rol = 'direccion';
         } else if (array_filter($cursos, function($x) {
             return $x['rol'] === 'profesor';
@@ -130,6 +143,7 @@ class firma {
             'rol' => $rol,
             'curso' => $curso,
             'cursos' => $cursos,
+            'categorias' => $rol === 'direccion' ? $categorias : [],
             'iat' => $ahora,
             'exp' => $ahora + self::DURACION,
             'jti' => bin2hex(random_bytes(8)),

@@ -33,7 +33,7 @@ import { useGreeting } from "../../components/pilo/greetings";
 import type { SpaceConfig } from "../../components/pilo/ai/config";
 import { canUse } from "../../components/pilo/ai/logic";
 import type { Role } from "../../components/pilo/ai/logic";
-import { askAulaStream, askQuestionStream, buildHistory, capturePage, PiloError, prefetchPilo, sayWithPilo, stopPilo } from "../../components/pilo/ai/client";
+import { askAulaStream, askQuestionStream, aulaAviso, buildHistory, capturePage, PiloError, prefetchPilo, sayWithPilo, stopPilo } from "../../components/pilo/ai/client";
 import type { AskHandlers, AskMeta, AskOptions, AskPortal } from "../../components/pilo/ai/client";
 import { enrichSpokenSentences } from "../../components/pilo/ai/voice-expressions";
 import { Pilo as PiloMoji } from "../pregunta/Pilo";
@@ -225,6 +225,9 @@ function Widget({ space, cfg, tema, lado, host, voice: baseVoice }: { space: Spa
   // Quién pregunta: solo en los espacios que lo piden. Se recuerda por navegador y por espacio, igual que en la página.
   // En Moodle (0299) el rol lo firma el aula: no se le pregunta a la persona.
   const [aula, setAula] = useState(false);
+  // La alerta temprana del profesor (fase 3): se pide una vez por visita, al abrir el chat.
+  const [aviso, setAviso] = useState<string | null>(null);
+  const avisoAsked = useRef(false);
   const askRol = asksRol(space, cfg) && !aula;
   const [rol, setRol] = useState<Rol | null>(() => (askRol ? readRol(space.storagePrefix) : null));
   const [asking, setAsking] = useState(false);
@@ -239,7 +242,11 @@ function Widget({ space, cfg, tema, lado, host, voice: baseVoice }: { space: Spa
   // Lo que viaja a la función además de la pregunta. En el Pilo de siempre, nada: el pedido es el de siempre.
   const wire: AskOptions | undefined = useMemo(() => (usual ? undefined : { portal: space.portal, rol: sent }), [usual, space.portal, sent]);
   const voice = useMemo(() => (usual ? baseVoice : { ...baseVoice, rol: sent, mood: view.mood }), [usual, baseVoice, sent, view.mood]);
-  const suggestions = sent ? view.suggestions.slice(0, 3).map((x) => x.q) : space.widget.suggestions;
+  const suggestions = aviso
+    ? [tr("¿Quiénes van bajo 3,0?"), tr("Audita las notas del curso")]
+    : sent
+      ? view.suggestions.slice(0, 3).map((x) => x.q)
+      : space.widget.suggestions;
   // El saludo sale de la lista que edita la administración (0173), sin cifras y sin repetir el último; sin lista, el único de siempre.
   const greeting = useGreeting(space.id, cfg?.greeting || space.widget.greeting);
   const home = sourceUrl(space.route, window.location.origin);
@@ -358,6 +365,18 @@ function Widget({ space, cfg, tema, lado, host, voice: baseVoice }: { space: Spa
         finish(null);
       }
     });
+
+  useEffect(() => {
+    if (!open || !aula || avisoAsked.current) return;
+    avisoAsked.current = true;
+    const ctl = new AbortController();
+    void requestFirma(ctl.signal).then(async (firma) => {
+      if (!firma) return;
+      const text = await aulaAviso(firma);
+      if (text) setAviso(text);
+    });
+    return () => ctl.abort();
+  }, [open, aula]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** La lectura va a la bandeja de la administración una sola vez por página y contenido en la visita. */
   const sendCapture = (page: HostPage) => {
@@ -676,6 +695,11 @@ function Widget({ space, cfg, tema, lado, host, voice: baseVoice }: { space: Spa
             }}
           >
             <div className="pe-msg pe-msg--p">{greeting}</div>
+            {aviso && (
+              <div className="pe-msg pe-msg--p" role="status">
+                {aviso}
+              </div>
+            )}
             {turns.map((t) => (
               <TurnView
                 key={t.id}

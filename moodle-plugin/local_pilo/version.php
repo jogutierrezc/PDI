@@ -17,7 +17,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_pilo';
-$plugin->version   = 2026112700;
+$plugin->version   = 2026112701;
 $plugin->requires  = 2022112800; // Moodle 4.1.
 $plugin->maturity  = MATURITY_BETA;
-$plugin->release   = '0.1.0 (fase 1: identidad)';
+$plugin->release   = '0.3.0 (fases 1 a 3)';

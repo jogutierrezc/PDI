@@ -1,0 +1,17 @@
+/* Panel «Revisión antes de publicar» (ReviewPanel.tsx). */
+.rv { padding-block: var(--space-9); background: var(--od-page); border-top: 1px solid var(--line); color: var(--ink); }
+.rv__head { display: grid; gap: var(--space-2); margin-bottom: var(--space-6); }
+.rv__kick { margin: 0; color: var(--brand-blue-strong); font-size: var(--text-2xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.rv h2 { margin: 0; font-family: var(--font-sign); font-stretch: var(--sign-stretch); font-size: clamp(1.9rem, 3.2vw, 2.9rem); line-height: 1; text-transform: uppercase; }
+.rv__sum { margin: 0; font-size: var(--text-md); font-weight: 700; }
+.rv__sum[data-state="warn"] { color: var(--danger, #b3261e); }
+.rv__sum[data-state="ok"] { color: var(--success, #0f7a4a); }
+.rv__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.rv__item { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.rv__item[data-state="warn"] { border-color: color-mix(in srgb, var(--danger, #b3261e) 45%, var(--line)); }
+.rv__mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: color-mix(in srgb, var(--success, #0f7a4a) 16%, var(--surface)); color: var(--success, #0f7a4a); font-weight: 800; }
+.rv__item[data-state="warn"] .rv__mark { background: color-mix(in srgb, var(--danger, #b3261e) 14%, var(--surface)); color: var(--danger, #b3261e); }
+.rv h3 { margin: 0 0 2px; font-size: var(--text-md); }
+.rv__item p { margin: 0; color: var(--ink-secondary); font-size: var(--text-sm); line-height: 1.45; }
+.rv__sets { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.rv__sets li { padding: 3px 10px; border-radius: 999px; background: var(--surface-3); color: var(--ink); font-size: var(--text-xs); font-weight: 600; }

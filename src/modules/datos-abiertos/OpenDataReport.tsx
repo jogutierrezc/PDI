@@ -26,9 +26,12 @@ import type { CSSProperties, ReactNode } from "react";
 import { ContextBar } from "../../components/layout/ContextBar";
 import { Link, useParams } from "react-router-dom";
 import { Icon } from "../../components/ui/Icon";
-import { ErrorBlock, LoadingBlock } from "../../components/ui/QueryState";
+import { ErrorBlock } from "../../components/ui/QueryState";
 import { useBoardFilters } from "./components/BoardControls";
 import { GenerateReportDialog } from "./components/GenerateReportDialog";
+import { useAuth } from "../../lib/auth";
+import { ReviewPanel } from "./components/ReviewPanel";
+import { ReportSkeleton } from "./components/ReportSkeleton";
 import { ReportHero } from "./components/ReportHero";
 import { ReportToolbar } from "./components/ReportToolbar";
 import { useRevealOnScroll } from "./components/use-reveal";
@@ -105,9 +108,7 @@ export function OpenDataReport() {
       className="od-report-page"
     >
       {catalog.isPending ? (
-        <div className="u-container od-state">
-          <LoadingBlock rows={4} label="Cargando el informe" />
-        </div>
+        <ReportSkeleton />
       ) : catalog.isError ? (
         <div className="u-container od-state">
           <ErrorBlock error={catalog.error} onRetry={() => void catalog.refetch()} />
@@ -138,6 +139,7 @@ interface ContentProps extends ReturnType<typeof useBoardFilters> {
 }
 
 function ReportContent({ data, report, year, term, campus, setYear, setTerm, setCut, setCampus, search }: ContentProps) {
+  const { hasRole } = useAuth();
   const query = search ? `?${search}` : "";
   const campusName = data.campuses.find((c) => c.id === campus)?.name ?? "Todos los campus";
   const keys = keyIndicators(report);
@@ -824,6 +826,7 @@ function ReportContent({ data, report, year, term, campus, setYear, setTerm, set
         renderBlock(block, `${block.kind}-${block.refKey ?? blockIndex}`, false),
       )}
 
+      {hasRole("planeacion") && <ReviewPanel report={report} data={data} />}
       <nav className="od-next" aria-label="Otros informes">
         <div className="u-container od-next__inner">
           <Link className="od-next__link" to={`/datos-abiertos/${previousReport.slug}${query}`}>

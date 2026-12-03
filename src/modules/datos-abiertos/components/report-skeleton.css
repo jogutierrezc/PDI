@@ -1,0 +1,36 @@
+/* Esqueleto de la ficha (ReportSkeleton.tsx). El brillo es lo único que se mueve. */
+
+.rs { display: block; }
+.rs__b { display: block; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--ink) 9%, transparent); position: relative; overflow: hidden; }
+.rs__b::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--page) 55%, transparent), transparent);
+  animation: rs-shine 1.4s var(--ease-out) infinite;
+}
+@keyframes rs-shine { to { transform: translateX(100%); } }
+
+.rs__hero { min-height: 520px; background: var(--od-line-1); }
+.rs__hero .rs__b { background: rgb(255 255 255 / 0.22); }
+.rs__hero-in { display: grid; align-content: start; gap: var(--space-4); padding-block: var(--space-8); }
+.rs__b--pill { width: 190px; height: 34px; border-radius: 999px; }
+.rs__b--title { width: min(100%, 560px); height: 110px; margin-block: var(--space-2); }
+.rs__b--line { width: min(100%, 560px); height: 18px; }
+.rs__b--short { width: min(100%, 380px); }
+.rs__row { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.rs__b--btn { width: 170px; height: 46px; border-radius: 999px; }
+
+.rs__bar { border-bottom: 1px solid var(--line); background: var(--page); }
+.rs__bar-in { display: flex; align-items: center; gap: var(--space-6); padding-block: var(--space-4); }
+.rs__b--chip { width: 150px; height: 40px; border-radius: 999px; flex: none; }
+.rs__b--track { flex: 1; max-width: 320px; height: 10px; border-radius: 5px; }
+
+.rs__body { display: grid; gap: var(--space-5); padding-block: var(--space-8); }
+.rs__b--h2 { width: min(100%, 360px); height: 48px; }
+.rs__kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: var(--space-3); }
+.rs__b--kpi { height: 200px; border-radius: var(--radius-md); }
+.rs__b--frame { height: 360px; border-radius: var(--radius-md); }
+
+@media (prefers-reduced-motion: reduce) { .rs__b::after { animation: none; display: none; } }

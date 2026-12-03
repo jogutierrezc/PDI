@@ -12,7 +12,6 @@
    la intranet haya dejado visibles.
    ========================================================================== */
 
-.od-report-page main { counter-reset: od-sec; }
 
 /* --- Encabezado de sección ---------------------------------------------------- */
 .od-report-page .od-section__head {
@@ -21,19 +20,6 @@
   align-items: end;
   gap: var(--space-3) var(--space-9);
   margin-bottom: var(--space-7);
-  padding-top: var(--space-4);
-  border-top: 2px solid var(--ink);
-}
-.od-report-page .od-section__head::before {
-  counter-increment: od-sec;
-  content: counter(od-sec, decimal-leading-zero);
-  grid-column: 1 / -1;
-  color: var(--brand-blue-strong);
-  font-family: var(--font-sign);
-  font-stretch: var(--sign-stretch);
-  font-size: var(--text-md);
-  font-weight: 800;
-  letter-spacing: 0.04em;
 }
 .od-report-page .od-section__head h2 { font-size: clamp(2.2rem, 4.2vw, 3.8rem); text-wrap: balance; }
 .od-report-page .od-section__head p { margin: 0; max-width: 52ch; font-size: var(--text-md); line-height: 1.55; }
@@ -88,3 +74,169 @@
 @media (max-width: 860px) {
   .od-report-page .od-section__head { grid-template-columns: 1fr; }
 }
+
+/* =============================================================================
+   Indicadores en mosaico (KpiBoard) y notas de procedencia.
+   Cada indicador es su propia tarjeta con un filo de color; la elegida se
+   invierte (tinta sobre página) y es la que dibuja la gráfica de evolución.
+   ========================================================================== */
+
+.od-report-page .od-keyrow .od-board__intro h2,
+.od-report-page .od-keyrow__head h2 { font-size: clamp(2.2rem, 4.2vw, 3.8rem); text-wrap: balance; }
+
+.od-report-page .od-kpis {
+  --gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--gap);
+  margin-block: var(--space-6) var(--space-7);
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+}
+
+.od-report-page .od-kpi {
+  --tile: var(--od-line-1);
+  position: relative;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: 0 1px 2px rgb(13 40 84 / 0.05);
+  transition: transform 220ms var(--ease-out), box-shadow 220ms var(--ease-out), background-color 220ms var(--ease-out), color 220ms var(--ease-out);
+}
+.od-report-page .od-kpi:nth-child(5n + 2) { --tile: var(--od-line-2); }
+.od-report-page .od-kpi:nth-child(5n + 3) { --tile: var(--od-line-4); }
+.od-report-page .od-kpi:nth-child(5n + 4) { --tile: var(--od-line-6); }
+.od-report-page .od-kpi:nth-child(5n + 5) { --tile: var(--od-line-8); }
+
+/* Filo de color arriba. */
+.od-report-page .od-kpi::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 5px; background: var(--tile); }
+
+.od-report-page .od-kpi:active { transform: scale(0.985); }
+@media (hover: hover) and (pointer: fine) {
+  .od-report-page .od-kpi:not([aria-pressed="true"]):hover { background: var(--surface); transform: translateY(-3px); box-shadow: 0 10px 26px rgb(13 40 84 / 0.12); }
+}
+.od-report-page .od-kpi:focus-visible { outline: 3px solid var(--brand-blue-strong); outline-offset: 2px; }
+
+.od-report-page .od-kpi__label { color: var(--ink); font-size: var(--text-md); font-weight: 700; line-height: 1.25; }
+.od-report-page .od-kpi__unit,
+.od-report-page .od-kpi__change { color: var(--ink-secondary); }
+.od-report-page .od-kpi__change svg { fill: currentColor; }
+.od-report-page .od-kpi__change[data-reading="mejora"] { color: var(--success, #0f7a4a); }
+.od-report-page .od-kpi__change[data-reading="empeora"] { color: var(--danger, #b3261e); }
+
+.od-report-page .od-kpi__trail { height: 34px; width: 100%; gap: 5px; margin-top: auto; }
+.od-report-page .od-kpi__trail span { flex: 1 1 0; max-width: 14px; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--tile) 22%, var(--surface)); }
+.od-report-page .od-kpi__trail span[data-selected] { background: var(--tile); }
+.od-report-page .od-kpi__trail span[data-previous] { background: color-mix(in srgb, var(--tile) 55%, var(--surface)); }
+
+.od-report-page .od-kpi__pick {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-stretch: 100%;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* La elegida: tarjeta invertida. Los dígitos del tablero conservan su propia placa. */
+.od-report-page .od-kpi[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--page); }
+.od-report-page .od-kpi[aria-pressed="true"] .od-kpi__label,
+.od-report-page .od-kpi[aria-pressed="true"] .od-kpi__unit,
+.od-report-page .od-kpi[aria-pressed="true"] .od-kpi__change { color: var(--page); }
+.od-report-page .od-kpi[aria-pressed="true"] .od-kpi__trail span { background: color-mix(in srgb, var(--page) 28%, transparent); }
+.od-report-page .od-kpi[aria-pressed="true"] .od-kpi__trail span[data-selected] { background: var(--page); }
+.od-report-page .od-kpi[aria-pressed="true"] .od-kpi__pick { background: var(--tile); color: #fff; }
+
+/* Fuente del indicador (la «matriz» punteada) como pie discreto de la tarjeta. */
+.od-report-page .od-kpi .od-stub { width: 100%; border-radius: var(--radius-sm); }
+.od-report-page .od-kpi[aria-pressed="true"] .od-stub { color: var(--ink); }
+
+/* Notas de procedencia: dentro del contenedor y como tarjeta, no pegadas al borde. */
+.od-report-page main > .od-notes {
+  width: min(var(--content-max), 100% - var(--gutter) * 2);
+  max-width: none;
+  margin: var(--space-4) auto var(--space-6);
+}
+.od-report-page .od-notes {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--brand-blue-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.od-report-page .od-notes__title { color: var(--brand-blue-strong); font-weight: 800; }
+.od-report-page .od-notes__list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--space-4) var(--space-6); }
+.od-report-page .od-notes__item { padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.od-report-page .od-notes__item p { color: var(--ink-secondary); font-size: var(--text-xs); line-height: 1.5; }
+
+/* Alturas parejas: las tarjetas de una misma fila miden lo mismo. */
+.od-report-page .od-kpis { align-items: stretch; }
+
+/* =============================================================================
+   Controles dentro de los marcos (mapa de calor, desgloses) y títulos de sección.
+   ========================================================================== */
+
+/* Fondo del tablero de indicadores igual al del resto de la ficha. */
+.od-report-page .od-keyrow,
+.od-report-page .od-board { background: var(--od-page); color: var(--ink); }
+.od-report-page .od-keyrow__head h2 { color: var(--ink); }
+.od-report-page .od-keyrow__head p { color: var(--ink-secondary); }
+
+/* Títulos de sección: más contenidos, la descripción al lado. */
+.od-report-page .od-section__head h2 { font-size: clamp(1.9rem, 3.2vw, 2.9rem); line-height: 1; }
+.od-report-page .od-section__head { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+
+/* Segmentados y conmutadores en el cuerpo del marco: píldoras, no cajas ámbar. */
+.od-report-page .od-frame__body .od-switch,
+.od-report-page .od-frame__body .od-segmented__track { gap: 2px; padding: 3px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
+.od-report-page .od-frame__body .od-switch__option,
+.od-report-page .od-frame__body .od-segmented__option {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-stretch: 100%;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.od-report-page .od-frame__body .od-switch__option[aria-pressed="true"],
+.od-report-page .od-frame__body .od-segmented__option[aria-checked="true"] { background: var(--ink); color: var(--page); box-shadow: none; }
+@media (hover: hover) and (pointer: fine) {
+  .od-report-page .od-frame__body .od-switch__option:hover:not([aria-pressed="true"]),
+  .od-report-page .od-frame__body .od-segmented__option:hover:not([aria-checked="true"]) { background: var(--surface-3); color: var(--ink); }
+}
+
+/* Años visibles: fichas que se marcan, en una sola línea. */
+.od-report-page .od-year-filter { align-items: center; gap: 6px; padding: 0; margin-bottom: var(--space-4); }
+.od-report-page .od-year-filter legend { float: left; margin-right: var(--space-2); padding: 0; color: var(--ink-muted); font-size: var(--text-2xs); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.od-report-page .od-year-filter label {
+  position: relative;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+.od-report-page .od-year-filter input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.od-report-page .od-year-filter label:has(input:checked) { background: var(--ink); border-color: var(--ink); color: var(--page); }
+.od-report-page .od-year-filter label:has(input:focus-visible) { outline: 3px solid var(--brand-blue-strong); outline-offset: 2px; }
+.od-report-page .od-year-filter label:has(input:disabled) { cursor: not-allowed; }

@@ -46,8 +46,8 @@
   user-select: none;
 }
 
-.rh__in { padding-block: var(--space-9) 72px; }
-.rh__in > * { max-width: 660px; }
+.rh__in { padding-block: var(--space-8) 64px; }
+.rh__in > * { max-width: 720px; }
 
 .rh__kick {
   display: inline-flex;
@@ -104,7 +104,7 @@
 }
 .rh__facts dt { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.85; text-transform: uppercase; }
 .rh__facts dd { margin: 2px 0 0; font-size: 16px; font-weight: 600; }
-.rh__cov { grid-column: 1 / -1; }
+.rh__cov, .rh__src { grid-column: 1 / -1; }
 .rh__cov dd { padding: 8px 12px; border-radius: 8px; background: rgb(255 255 255 / 0.14); font-size: 14px; font-weight: 500; line-height: 1.4; }
 .rh__stamp {
   display: inline-block;

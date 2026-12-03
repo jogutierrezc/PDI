@@ -29,12 +29,18 @@ function useFitTitle(title: string) {
     const heading = h1.current;
     const text = heading?.querySelector<HTMLElement>(".rh__t");
     if (!heading || !text) return;
+    // Mide el texto ya pintado (Range) y encoge hasta que cabe: nunca se recorta ni se parte una palabra.
     const fit = () => {
-      if (!heading.clientWidth) return;
+      const room = heading.clientWidth;
+      if (!room) return;
+      const range = document.createRange();
+      range.selectNodeContents(text);
       let size = Math.min(132, Math.max(44, window.innerWidth * 0.095));
       heading.style.fontSize = `${size}px`;
-      for (let tries = 0; size > 34 && tries < 40 && (text.scrollWidth > text.clientWidth + 1 || text.offsetHeight > size * 0.92 * 3.2); tries += 1) {
-        size -= 4;
+      for (let pass = 0; pass < 6; pass += 1) {
+        const width = range.getBoundingClientRect().width;
+        if (width <= room * 0.97 || size <= 34) break;
+        size = Math.max(34, (size * room * 0.95) / width);
         heading.style.fontSize = `${size}px`;
       }
     };
@@ -107,9 +113,9 @@ export function ReportHero({
         <p className="rh__lede">{report.description}</p>
         {actions && <div className="rh__cta">{actions}</div>}
         <dl className="rh__facts">
-          <div>
+          <div className="rh__src">
             <dt>Reportan</dt>
-            <dd>{sources.join(" · ")}</dd>
+            <dd>{sources.filter((name) => name.trim()).join(" · ")}</dd>
           </div>
           <div>
             <dt>Corte publicado</dt>

@@ -100,13 +100,15 @@ interface Option<T extends string | number> {
 
 interface SegmentedProps<T extends string | number> {
   label: string;
+  /** Clase extra en la raíz: la barra del informe lo viste a su manera. */
+  className?: string;
   options: Option<T>[];
   value: T;
   onChange: (value: T) => void;
 }
 
 /** Grupo de opciones con flechas, como un radio nativo. */
-export function Segmented<T extends string | number>({ label, options, value, onChange }: SegmentedProps<T>) {
+export function Segmented<T extends string | number>({ label, className, options, value, onChange }: SegmentedProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -119,7 +121,7 @@ export function Segmented<T extends string | number>({ label, options, value, on
   };
 
   return (
-    <div className="od-segmented">
+    <div className={className ? `od-segmented ${className}` : "od-segmented"}>
       <span className="od-segmented__label" id={`seg-${label}`}>
         {label}
       </span>

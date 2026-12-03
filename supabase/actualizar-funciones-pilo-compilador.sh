@@ -87,27 +87,37 @@ docker restart "$CONT" >/dev/null; echo "  reiniciando $CONT…"
 s=""; for i in $(seq 1 40); do s=$(docker inspect -f '{{.State.Health.Status}}' "$CONT" 2>/dev/null || echo ""); [ "$s" = "healthy" ] && break; sleep 2; done
 echo "  estado: $s"
 sleep 3
-ANON=$(docker exec "$CONT" printenv SUPABASE_ANON_KEY 2>/dev/null || true)
-FALLO=0
-for fn in pilo-compilador pilo-presentaciones; do
-  URL="https://planeacion.udes.edu.co/functions/v1/$fn"
-  # Prueba de arranque (no gasta Astra): OPTIONS responde 204 y un POST con la clave anónima responde 401 «sin_sesion».
-  c=$(curl -s -o /dev/null -m 30 -w '%{http_code}' -X OPTIONS "$URL" -H "apikey: $ANON" 2>/dev/null || echo 000)
-  case "$c" in 204) echo "  OK $fn OPTIONS ($c)";; *) echo "  MAL $fn OPTIONS ($c)"; FALLO=1;; esac
-  c=$(curl -s -o /tmp/pilocomp-resp.txt -m 30 -w '%{http_code}' -X POST "$URL" -H 'Content-Type: application/json' -H "apikey: $ANON" -H "Authorization: Bearer $ANON" -d '{}' 2>/dev/null || echo 000)
-  case "$c" in 401) echo "  OK $fn sin sesión ($c) $(head -c 120 /tmp/pilocomp-resp.txt)";; *) echo "  MAL $fn ($c) $(head -c 160 /tmp/pilocomp-resp.txt)"; FALLO=1;; esac
-done
-rm -f /tmp/pilocomp-hash-o.txt /tmp/pilocomp-hash-d.txt /tmp/pilocomp-resp.txt
+rm -f /tmp/pilocomp-hash-o.txt /tmp/pilocomp-hash-d.txt
 rm -rf "$NUEVO"
-if [ "$FALLO" = 1 ]; then
-  echo "  ALGO FALLÓ en la prueba de arranque. Para volver atrás: copie $RESP/pilo-presentaciones y $RESP/pilo-work sobre $BASE, restaure $RESP/pilo-compilador (o bórrelo si no existía) y reinicie $CONT."
-  exit 1
-fi
 echo "  Para volver atrás: copie $RESP/pilo-presentaciones y $RESP/pilo-work sobre $BASE, restaure $RESP/pilo-compilador y reinicie $CONT."
 REMOTO
 
 scp "$TMPR" "$SRV:/tmp/pilocomp-remoto.sh"
 echo "Ahora sudo (pide la contraseña otra vez)…"
-ssh -t "$SRV" "sudo bash /tmp/pilocomp-remoto.sh $STAMP; rm -f /tmp/pilocomp-remoto.sh"
+ESTADO=0
+ssh -t "$SRV" "sudo bash /tmp/pilocomp-remoto.sh $STAMP" || ESTADO=$?
+ssh "$SRV" "rm -f /tmp/pilocomp-remoto.sh" || true
 rm -f "$TMPR"
-echo "Listo. Funciones instaladas. Ahora haga commit y push para que Coolify publique la web (pantalla con Pilo animado y análisis por archivo)."
+[ "$ESTADO" = 0 ] || { echo "La instalación en el servidor falló (código $ESTADO). Revise los mensajes de arriba; el respaldo quedó en el servidor."; exit "$ESTADO"; }
+
+# Prueba de arranque DESDE ESTE EQUIPO (el servidor no siempre alcanza su propia dirección pública), con reintentos:
+# el contenedor tarda unos segundos en atender tras reiniciarse. No gasta Astra: OPTIONS responde 204 y un POST sin sesión, 401.
+echo "Verificando que las funciones responden (hasta 60 s)…"
+FALLO=0
+for fn in pilo-compilador pilo-presentaciones; do
+  URL="https://planeacion.udes.edu.co/functions/v1/$fn"
+  ok_o=0; ok_p=0
+  for i in $(seq 1 12); do
+    c=$(curl -s -o /dev/null -m 15 -w '%{http_code}' -X OPTIONS "$URL" || true)
+    [ "$c" = "204" ] && { ok_o=1; break; }
+    sleep 5
+  done
+  for i in $(seq 1 12); do
+    c=$(curl -s -o /dev/null -m 15 -w '%{http_code}' -X POST "$URL" -H 'Content-Type: application/json' -d '{}' || true)
+    [ "$c" = "401" ] && { ok_p=1; break; }
+    sleep 5
+  done
+  if [ "$ok_o" = 1 ] && [ "$ok_p" = 1 ]; then echo "  OK $fn (OPTIONS 204, sin sesión 401)"; else echo "  MAL $fn (OPTIONS=$ok_o, sin sesión=$ok_p)"; FALLO=1; fi
+done
+[ "$FALLO" = 0 ] || { echo "Alguna función no responde. Para volver atrás use el respaldo que imprimió el servidor."; exit 1; }
+echo "Listo. Funciones instaladas y respondiendo. Ahora haga commit y push para que Coolify publique la web (pantalla con Pilo animado y análisis por archivo)."

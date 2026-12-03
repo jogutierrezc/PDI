@@ -27,7 +27,11 @@ import { ContextBar } from "../../components/layout/ContextBar";
 import { Link, useParams } from "react-router-dom";
 import { Icon } from "../../components/ui/Icon";
 import { ErrorBlock, LoadingBlock } from "../../components/ui/QueryState";
-import { BoardControls, useBoardFilters } from "./components/BoardControls";
+import { useBoardFilters } from "./components/BoardControls";
+import { GenerateReportDialog } from "./components/GenerateReportDialog";
+import { ReportHero } from "./components/ReportHero";
+import { ReportToolbar } from "./components/ReportToolbar";
+import { useRevealOnScroll } from "./components/use-reveal";
 import { ChartFrame, ViewSwitch } from "./components/ChartFrame";
 import { BarList, YearBars } from "./components/Charts";
 import { AnnualTermChart } from "./components/AnnualTermChart";
@@ -36,11 +40,9 @@ import { BreakdownChart } from "./components/BreakdownChart";
 import { ColombiaMap } from "./components/ColombiaMap";
 import { WorldMap } from "./components/WorldMap";
 import { AgreementsMap } from "./components/AgreementsMap";
-import { BulletinDownload } from "../boletin/BulletinDownload";
 import { Donut } from "./components/Donut";
 import { Heatmap } from "./components/Heatmap";
 import { HistoryCompare } from "./components/HistoryCompare";
-import { ImageFlap } from "./components/ImageFlap";
 import { KpiBoard } from "./components/KpiBoard";
 import { LineChart } from "./components/LineChart";
 import type { LineSeries } from "./components/LineChart";
@@ -83,6 +85,7 @@ import { PredictiveModel } from "./components/PredictiveModel";
 import { CustomTablesBlock, FreeSetBlock } from "./components/FreeSetBlock";
 import { ALL_CAMPUSES, MAP_MODE_TITLE, isMobilityMap, isWorldMap } from "./data/types";
 import "./datos-abiertos.css";
+import "./components/report-frame.css";
 
 const updatedFormat = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", year: "numeric" });
 function formatUpdated(iso: string): string {
@@ -139,20 +142,10 @@ function ReportContent({ data, report, year, term, campus, setYear, setTerm, set
   const campusName = data.campuses.find((c) => c.id === campus)?.name ?? "Todos los campus";
   const keys = keyIndicators(report);
   const [pickedId, setPickedId] = useState<string | null>(null);
-  // La barra de informes, corte, campus y descargas se pliega sola al bajar:
-  // lo principal es la ficha. Quien la abre o la cierra decide (manual).
-  const [barManual, setBarManual] = useState<boolean | null>(null);
-  const [scrolled, setScrolled] = useState(false);
-  // Selector de descargas en CSV: un diálogo que se abre desde la barra.
+  // Selector de descargas en CSV y diálogo de informe: se abren desde la portada y la barra.
   const [picking, setPicking] = useState(false);
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 480);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-  const barOpen = barManual ?? !scrolled;
-  const cutSummary = year === ALL_YEARS ? `Todos · ${cutLabel(ALL_YEARS, null)}` : term ? `Periodo ${cutLabel(year, term)}` : `Año ${cutLabel(year, null)}`;
+  const [generating, setGenerating] = useState<"publicados" | "generar" | null>(null);
+  useRevealOnScroll(".od-report-page main", report.slug);
   // La evolución abre en el indicador que la intranet eligió para su bloque; sin elección, en la cifra titular.
   const openingId = (report.blocks ?? []).find((b) => b.kind === "evolucion" && b.visible && b.settings.indicator)?.settings.indicator;
   const selected =
@@ -721,105 +714,51 @@ function ReportContent({ data, report, year, term, campus, setYear, setTerm, set
           };
         })}
       />
-      <section className="od-report-head" aria-labelledby="od-informe">
-        <div className="u-container od-report-head__grid">
-          <div className="od-report-head__text">
-            <span className="od-report-head__code od-line" style={lineStyle(report.line)}>
-              <SplitFlap key={report.slug} value={report.code} size="lg" delay={80} />
-            </span>
-            <h1 id="od-informe">{report.name}</h1>
-            <p>{report.description}</p>
-            <dl className="od-report-head__facts">
-              <div>
-                <dt>Reportan</dt>
-                <dd>{sources.join(" · ")}</dd>
-              </div>
-              <div>
-                <dt>Corte publicado</dt>
-                <dd>
-                  {formatCutoff(data.cutoffDate)}
-                  {data.illustrative && <span className="od-stamp">Cifras ilustrativas</span>}
-                </dd>
-              </div>
-              {report.updatedAt && (
-                <div>
-                  <dt>Última actualización</dt>
-                  <dd>{formatUpdated(report.updatedAt)}</dd>
-                </div>
-              )}
-              {coverage && (
-                <div>
-                  <dt>Cobertura</dt>
-                  <dd>{coverage}</dd>
-                </div>
-              )}
-            </dl>
-          </div>
-
-          <figure className="od-report-head__media">
-            <ImageFlap src={report.image.src} alt={report.image.alt} eager />
-            <figcaption>{report.image.credit}</figcaption>
-          </figure>
-        </div>
-      </section>
-
-      <div className="od-report-bar" data-open={barOpen || undefined}>
-        <div className="u-container od-report-bar__summary">
-          <span className="od-report-bar__code" style={lineStyle(report.line)} aria-hidden="true">
-            {report.code}
-          </span>
-          <span className="od-report-bar__name">{report.name}</span>
-          <span className="od-report-bar__chips">
-            <span>
-              Corte <b>{cutSummary}</b>
-            </span>
-            <span>
-              Campus <b>{campusName}</b>
-            </span>
-          </span>
-          <button
-            type="button"
-            className="od-report-bar__toggle"
-            aria-expanded={barOpen}
-            aria-controls="od-report-controls"
-            onClick={() => setBarManual(!barOpen)}
-          >
-            {barOpen ? "Ocultar filtros" : "Filtros, informes y descargas"}
-            <Icon name="chevron-down" size={16} />
-          </button>
-        </div>
-        <div className="od-report-bar__panel" id="od-report-controls">
-        <div className="u-container od-report-bar__inner">
-          <BoardControls data={data} year={year} term={term} campus={campus} setYear={setYear} setTerm={setTerm} setCampus={setCampus} />
-          <span className="od-report-bar__downloads">
+      <ReportHero
+        report={report}
+        position={index + 1}
+        total={data.reports.length}
+        sources={sources}
+        cutoff={formatCutoff(data.cutoffDate)}
+        illustrative={data.illustrative}
+        updated={report.updatedAt ? formatUpdated(report.updatedAt) : undefined}
+        coverage={coverage ?? undefined}
+        actions={
+          <>
+            <button type="button" className="rh-btn rh-btn--solid" aria-haspopup="dialog" onClick={() => setGenerating("publicados")}>
+              <Icon name="download" size={18} /> Generar informe
+            </button>
             <button
               type="button"
-              className="od-button od-button--ghost"
+              className="rh-btn"
               aria-haspopup="dialog"
-              aria-label="Descargar datos en CSV"
-              aria-describedby={exports.length === 0 ? "od-csv-sin-datos" : undefined}
               disabled={exports.length === 0}
               title={exports.length === 0 ? "Este informe todavía no tiene datos para descargar" : "Elegir qué datos descargar"}
-              onClick={() => {
-                // La barra se pliega sola al bajar: se fija abierta para que el foco
-                // pueda volver a este botón cuando el diálogo se cierre.
-                setBarManual(true);
-                setPicking(true);
-              }}
+              onClick={() => setPicking(true)}
             >
-              <Icon name="download" size={16} /> CSV
+              <Icon name="download" size={18} /> Datos en CSV
             </button>
-            {/* El motivo no puede vivir solo en `title`: un lector de pantalla no lo anuncia. */}
-            {exports.length === 0 && (
-              <span id="od-csv-sin-datos" className="sr-only">
-                Este informe todavía no tiene datos para descargar.
-              </span>
-            )}
-            <BulletinDownload catalog={data} report={report} />
-          </span>
-        </div>
-        </div>
-      </div>
+          </>
+        }
+      />
+
+      <ReportToolbar data={data} report={report} year={year} term={term} campus={campus} setYear={setYear} setTerm={setTerm} setCampus={setCampus}>
+        <button type="button" className="rt-btn rt-btn--solid" aria-haspopup="dialog" onClick={() => setGenerating("publicados")}>
+          <Icon name="download" size={16} /> Generar informe
+        </button>
+        <button
+          type="button"
+          className="rt-btn"
+          aria-haspopup="dialog"
+          aria-label="Descargar datos en CSV"
+          disabled={exports.length === 0}
+          title={exports.length === 0 ? "Este informe todavía no tiene datos para descargar" : "Elegir qué datos descargar"}
+          onClick={() => setPicking(true)}
+        >
+          CSV
+        </button>
+      </ReportToolbar>
+      {generating && <GenerateReportDialog catalog={data} report={report} start={generating} onClose={() => setGenerating(null)} />}
       {picking && (
         <ExportSelector
           key={report.slug}

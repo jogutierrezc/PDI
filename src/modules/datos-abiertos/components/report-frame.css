@@ -1,0 +1,90 @@
+/* =============================================================================
+   Rediseño de la ficha: marco de gráfica y encabezado de sección.
+
+   Solo viste lo que ya existe (ChartFrame, ReportSection, secciones sueltas):
+   no cambia su marcado ni sus datos. Todo va bajo .od-report-page, así el
+   portal y el observatorio, que usan los mismos marcos, no cambian.
+
+   Marco: franja inversa (tinta sobre página, se invierte sola en tema oscuro),
+   cuerpo en superficie, pie con la fuente y las acciones.
+   Sección: regla gruesa, número de orden, título grande y la descripción al
+   lado. El número sale de un contador CSS: sigue el orden de los bloques que
+   la intranet haya dejado visibles.
+   ========================================================================== */
+
+.od-report-page main { counter-reset: od-sec; }
+
+/* --- Encabezado de sección ---------------------------------------------------- */
+.od-report-page .od-section__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  align-items: end;
+  gap: var(--space-3) var(--space-9);
+  margin-bottom: var(--space-7);
+  padding-top: var(--space-4);
+  border-top: 2px solid var(--ink);
+}
+.od-report-page .od-section__head::before {
+  counter-increment: od-sec;
+  content: counter(od-sec, decimal-leading-zero);
+  grid-column: 1 / -1;
+  color: var(--brand-blue-strong);
+  font-family: var(--font-sign);
+  font-stretch: var(--sign-stretch);
+  font-size: var(--text-md);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.od-report-page .od-section__head h2 { font-size: clamp(2.2rem, 4.2vw, 3.8rem); text-wrap: balance; }
+.od-report-page .od-section__head p { margin: 0; max-width: 52ch; font-size: var(--text-md); line-height: 1.55; }
+.od-report-page .od-section__head--split { display: grid; }
+
+/* --- Marco de gráfica ------------------------------------------------------------ */
+.od-report-page .od-frame { border-radius: var(--radius-md); }
+.od-report-page .od-frame__head {
+  padding: var(--space-3) var(--space-5);
+  color: var(--page);
+  background: var(--ink);
+  border-bottom: 0;
+}
+.od-report-page .od-frame__titles strong { color: var(--page); font-size: 1.05rem; font-weight: 800; letter-spacing: 0.06em; }
+.od-report-page .od-frame__titles span { color: color-mix(in srgb, var(--page) 78%, transparent); font-size: var(--text-sm); }
+
+/* Conmutador de vista sobre la franja. */
+.od-report-page .od-frame__head .od-switch { gap: 2px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--page) 14%, transparent); }
+.od-report-page .od-frame__head .od-switch__option { min-height: 36px; padding: 0 var(--space-3); border-radius: 999px; color: var(--page); font-family: var(--font-sans); font-stretch: 100%; font-size: var(--text-sm); font-weight: 700; letter-spacing: 0; }
+.od-report-page .od-frame__head .od-switch__option[aria-pressed="true"] { color: var(--ink); background: var(--page); box-shadow: none; }
+@media (hover: hover) and (pointer: fine) {
+  .od-report-page .od-frame__head .od-switch__option:hover:not([aria-pressed="true"]) { color: var(--page); background: color-mix(in srgb, var(--page) 16%, transparent); }
+}
+
+/* Descargar como imagen, sobre la franja. */
+.od-report-page .od-frame__head .od-export { border-color: color-mix(in srgb, var(--page) 28%, transparent); border-radius: 999px; background: transparent; }
+.od-report-page .od-frame__head .od-export__icon,
+.od-report-page .od-frame__head .od-export__option { color: var(--page); }
+.od-report-page .od-frame__head .od-export__option { border-radius: 999px; }
+@media (hover: hover) and (pointer: fine) {
+  .od-report-page .od-frame__head .od-export__option:not(:disabled):hover { color: var(--ink); background: var(--page); }
+}
+
+.od-report-page .od-frame__body { padding: var(--space-6); }
+
+/* Pie: fuente y acciones sobre un fondo apenas distinto. */
+.od-report-page .od-frame__source,
+.od-report-page .od-frame__foot { background: var(--surface-2); }
+.od-report-page .od-frame__source { padding: var(--space-3) var(--space-5); font-size: var(--text-xs); }
+
+/* Notas del bloque (BlockNotes): ya vienen debajo del marco; se alinean con él. */
+.od-report-page .od-frame + .od-notes { margin-top: var(--space-3); }
+
+/* Entrada al hacer scroll: lo que está bajo el pliegue espera, transparente, y sube al llegar. */
+.od-report-page [data-rv] { transition: opacity 700ms var(--ease-out), transform 700ms var(--ease-out); }
+.od-report-page [data-rv="pre"] { opacity: 0; transform: translateY(18px); }
+@media (prefers-reduced-motion: reduce) {
+  .od-report-page [data-rv] { transition: none; }
+  .od-report-page [data-rv="pre"] { opacity: 1; transform: none; }
+}
+
+@media (max-width: 860px) {
+  .od-report-page .od-section__head { grid-template-columns: 1fr; }
+}

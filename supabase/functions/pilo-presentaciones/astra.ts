@@ -17,7 +17,7 @@ export interface DestinoAstra {
   key: string;
 }
 
-export type CodigoAstra = "proveedor" | "tiempo" | "cancelado" | "limite_proveedor" | "clave" | "vacio";
+export type CodigoAstra = "proveedor" | "tiempo" | "cancelado" | "limite_proveedor" | "clave" | "vacio" | "bucle";
 
 export class ErrorAstra extends Error {
   constructor(message: string, readonly code: CodigoAstra, readonly status = 502) {
@@ -34,6 +34,10 @@ export interface OpcionesLlamada {
   signal?: AbortSignal;
   onThinking?: (texto: string) => void;
   fetchFn?: typeof fetch;
+  /** Techo total de ESTA llamada en ms (por defecto TECHO_TOTAL_MS). */
+  techoMs?: number;
+  /** Si el razonamiento pasa de tantos caracteres sin haber escrito texto, se corta como «bucle». 0 = sin tope. */
+  pensamientoMaxChars?: number;
 }
 
 export interface RespuestaAstra {
@@ -43,6 +47,19 @@ export interface RespuestaAstra {
 }
 
 const PENSAMIENTO_MAX = 40_000;
+
+/**
+ * ¿El razonamiento se quedó repitiendo lo mismo? Un modelo en bucle escribe una y otra vez el mismo trozo
+ * (p. ej. «único - word.») sin llegar nunca al texto. Si el final de la cola aparece varias veces dentro de
+ * la propia cola, es un bucle; el razonamiento legítimo no repite 160 caracteres iguales cuatro veces.
+ */
+export function enBucle(cola: string): boolean {
+  if (cola.length < 1200) return false;
+  const fin = cola.slice(-160);
+  let veces = 0;
+  for (let i = cola.indexOf(fin); i >= 0 && veces < 4; i = cola.indexOf(fin, i + 1)) veces++;
+  return veces >= 4;
+}
 
 const pieza = (v: unknown): string =>
   typeof v === "string" ? v : Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : String((x as { text?: unknown })?.text ?? ""))).join("") : "";
@@ -104,7 +121,8 @@ export async function llamarAstra(o: OpcionesLlamada): Promise<RespuestaAstra> {
     control.abort();
   };
   let reloj = setTimeout(venceYa, silencioMs);
-  const techo = setTimeout(venceYa, TECHO_TOTAL_MS);
+  const techo = setTimeout(venceYa, Math.max(1000, o.techoMs ?? TECHO_TOTAL_MS));
+  let bucle = false;
   const reiniciar = () => {
     clearTimeout(reloj);
     reloj = setTimeout(venceYa, silencioMs);
@@ -143,6 +161,8 @@ export async function llamarAstra(o: OpcionesLlamada): Promise<RespuestaAstra> {
     let error = "";
     let eventos = 0;
     let crudo = "";
+    let pensTotal = 0;
+    let cola = "";
     const decoder = new TextDecoder();
     let resto = "";
     const lector = r.body?.getReader();
@@ -166,6 +186,15 @@ export async function llamarAstra(o: OpcionesLlamada): Promise<RespuestaAstra> {
       if (t.pensamiento && pensamiento.length < PENSAMIENTO_MAX) {
         pensamiento += t.pensamiento;
         o.onThinking?.(t.pensamiento);
+      }
+      if (t.pensamiento && !texto && !bucle) {
+        pensTotal += t.pensamiento.length;
+        cola = (cola + t.pensamiento).slice(-4000);
+        const pasado = o.pensamientoMaxChars && o.pensamientoMaxChars > 0 && pensTotal > o.pensamientoMaxChars;
+        if (pasado || (pensTotal % 7 < t.pensamiento.length + 7 && enBucle(cola))) {
+          bucle = true;
+          control.abort();
+        }
       }
     };
     while (lector) {
@@ -208,6 +237,7 @@ export async function llamarAstra(o: OpcionesLlamada): Promise<RespuestaAstra> {
     return { texto, pensamiento, finish };
   } catch (e) {
     if (e instanceof ErrorAstra) throw e;
+    if (bucle) throw new ErrorAstra("Astra se quedó repitiendo su razonamiento sin llegar a escribir el texto.", "bucle", 502);
     if (venció) throw new ErrorAstra("Astra tardó más de lo que se puede esperar. Pruebe con menos duración o inténtelo de nuevo.", "tiempo", 504);
     if (o.signal?.aborted || control.signal.aborted) throw new ErrorAstra("Se canceló la presentación.", "cancelado", 499);
     // Falló la conexión (no una respuesta HTTP): DNS, TLS, puente caído o corte a mitad del stream.

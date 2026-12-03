@@ -116,6 +116,7 @@ const MENSAJES: Record<string, string> = {
   datos_grandes: "Los datos de esta sección son demasiado grandes para enviarlos de una vez.",
   verificacion: "Pilo no logró un texto que cumpla las reglas de cifras. Intente de nuevo.",
   tiempo: "Astra tardó más de lo que se puede esperar. Intente de nuevo.",
+  bucle: "El razonamiento de Pilo se quedó repitiéndose y no llegó a escribir. Intente de nuevo; si persiste, use el nivel «rápida» o agregue una indicación breve.",
   cancelado: "Se canceló la redacción.",
 };
 export const mensajeDeCodigo = (code: string, fallback = "No se pudo redactar la sección.") => MENSAJES[code] ?? fallback;
@@ -181,7 +182,7 @@ async function* trozos(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
   }
 }
 
-export async function redactarSeccion(p: { instancia_id: string; nivel: NivelAstra; instruccion?: string; datos: DatosParaPilo }, h: ManejadoresRedaccion = {}): Promise<ResultadoRedaccion> {
+export async function redactarSeccion(p: { instancia_id: string; nivel: NivelAstra; instruccion?: string; fase?: "archivo" | "final"; archivo?: string; datos: DatosParaPilo }, h: ManejadoresRedaccion = {}): Promise<ResultadoRedaccion> {
   const base = (import.meta.env.VITE_SUPABASE_URL ?? "http://localhost:54321").replace(/\/+$/, "");
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "public-anon-key";
   let token = anonKey;

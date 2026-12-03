@@ -40,6 +40,8 @@ import {
   recibirLibro,
   resumenIndicadores,
   seccionesRedactables,
+  archivoAporta,
+  datosDeArchivo,
 } from "./logica";
 import type { Grupo, LibroRecibido } from "./logica";
 import { PasoAprobar, PasoOrganizar, PasoRecibir, PasoRedactar } from "./Pasos";
@@ -263,18 +265,32 @@ export function Compilador(p: Props) {
       setMood("piensa");
       try {
         const datos = datosDe(def);
-        const r = await redactarSeccion(
-          { instancia_id: p.inst.id, nivel: estado.nivel, datos },
-          {
-            signal: c.signal,
-            onStep: (s) => {
-              setTrabajo((t) => (t ? { ...t, pasos: [...t.pasos, s.label] } : t));
-              setPensar((x) => ({ ...x, pasos: [...x.pasos, s.label] }));
-            },
-            onThinking: (t) => setPensar((x) => ({ ...x, pensamiento: (x.pensamiento + t).slice(-8000) })),
-            onPart: (s) => setTrabajo((t) => (t ? { ...t, partes: s.n, palabras: s.palabras } : t)),
+        let prefijo = "";
+        const manejadores = {
+          signal: c.signal,
+          onStep: (s: { id: string; label: string }) => {
+            setTrabajo((t) => (t ? { ...t, pasos: [...t.pasos, prefijo + s.label] } : t));
+            setPensar((x) => ({ ...x, pasos: [...x.pasos, prefijo + s.label] }));
           },
-        );
+          onThinking: (t: string) => setPensar((x) => ({ ...x, pensamiento: (x.pensamiento + t).slice(-8000) })),
+          onPart: (s: { n: number; palabras: number }) => setTrabajo((t) => (t ? { ...t, partes: s.n, palabras: s.palabras } : t)),
+        };
+        // 1. Archivo por archivo: cada fuente se analiza aparte (su propia llamada, sin tope de razonamiento).
+        const fuentes = datos.equipos.map((e) => e.nombre).filter((nombre) => archivoAporta(datos, nombre));
+        const analisis: { equipo: string; notas: string }[] = [];
+        let pensado = 0;
+        for (const [k, equipo] of fuentes.entries()) {
+          prefijo = `Archivo ${k + 1} de ${fuentes.length} · `;
+          setPensar((x) => ({ ...x, pensamiento: "" }));
+          const a = await redactarSeccion({ instancia_id: p.inst.id, nivel: estado.nivel, fase: "archivo", archivo: equipo, datos: datosDeArchivo(datos, equipo) }, manejadores);
+          analisis.push({ equipo, notas: a.texto });
+          pensado += a.pensamiento_s;
+        }
+        // 2. La redacción de la sección con las notas de todos los archivos.
+        prefijo = fuentes.length ? "Redacción final · " : "";
+        setPensar((x) => ({ ...x, pensamiento: "" }));
+        const r = await redactarSeccion({ instancia_id: p.inst.id, nivel: estado.nivel, fase: "final", datos: { ...datos, analisis } }, manejadores);
+        r.pensamiento_s = Math.round((r.pensamiento_s + pensado) * 10) / 10;
         setEstado((e) => ({
           ...e,
           borradores: [...e.borradores.filter((b) => b.clave !== def.clave), { clave: def.clave, texto: r.texto, aprobado: true, editado: false, huella: huellaDatos(datos), palabras: r.palabras, partes: r.partes, nivel: estado.nivel, pensamientoS: r.pensamiento_s }],

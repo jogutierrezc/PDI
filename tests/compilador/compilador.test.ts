@@ -3,6 +3,7 @@ import { crearManejador } from "../../supabase/functions/pilo-compilador/handler
 import type { DepsManejador } from "../../supabase/functions/pilo-compilador/handler";
 import { generar, ErrorCompilador, MAX_PARTES } from "../../supabase/functions/pilo-compilador/nucleo";
 import { leerPedido } from "../../supabase/functions/pilo-compilador/pedido";
+import { enBucle } from "../../supabase/functions/pilo-presentaciones/astra";
 import { ESFUERZO, mensajesSistema, mensajesUsuario } from "../../supabase/functions/pilo-compilador/prompt";
 import { verificarTexto } from "../../supabase/functions/pilo-compilador/verificar";
 
@@ -48,7 +49,7 @@ describe("prompt", () => {
   it("dice sin tope de longitud y prohíbe cifras con dígitos", () => {
     const s = mensajesSistema(datos as never, "compleja");
     expect(s).toMatch(/NO hay tope de longitud/);
-    expect(s).toMatch(/Ninguna cifra se escribe con dígitos/);
+    expect(s).toMatch(/Ninguna cifra de un INDICADOR de la lista se escribe con dígitos/);
     expect(s).toMatch(/Resumen ejecutivo/);
   });
   it("los niveles piden más o menos razonamiento", () => {
@@ -170,5 +171,58 @@ describe("manejador", () => {
     expect(t).toMatch(/event: done/);
     expect(t).toMatch(/"seccion":"s1"/);
     expect(t).toMatch(/Pilo Astra 1\.0/);
+  });
+});
+
+describe("razonamiento en bucle, fase por archivo y sin indicadores", () => {
+  const p = () => {
+    const r = leerPedido(pedido());
+    if (!r.ok) throw new Error("pedido");
+    return r.pedido;
+  };
+  it("detecta el bucle de «único - word.» y no confunde un razonamiento normal", () => {
+    const normal = "Analizo las filas de la hoja de logros y comparo cada cifra con su meta para ordenar las ideas. ".repeat(3) + Array.from({ length: 40 }, (_, i) => `punto distinto número ${i} con su propio detalle`).join(". ");
+    expect(enBucle(normal)).toBe(false);
+    expect(enBucle('\n    "única" - word.\n    "único" - word.'.repeat(80))).toBe(true);
+  });
+  it("si el razonamiento se queda en bucle, reintenta una vez con razonamiento corto", async () => {
+    const llamadas: (boolean | undefined)[] = [];
+    const emitir = () => {};
+    const llamar = async (_m: unknown, _t?: unknown, o?: { corto?: boolean }) => {
+      llamadas.push(o?.corto);
+      if (!o?.corto) throw Object.assign(new Error("bucle"), { code: "bucle" });
+      return { texto: "Texto corto con [[ind_c_g1]].", pensamiento: "", finish: "stop" };
+    };
+    const r = await generar({ emitir, llamar }, p());
+    expect(llamadas).toEqual([undefined, true]);
+    expect(r.texto).toMatch(/ind_c_g1/);
+  });
+  it("si vuelve a hacer bucle, el error sube (no se queda en silencio)", async () => {
+    const llamar = async () => {
+      throw Object.assign(new Error("bucle"), { code: "bucle" });
+    };
+    await expect(generar({ emitir: () => {}, llamar }, p())).rejects.toMatchObject({ code: "bucle" });
+  });
+  it("la fase «archivo» analiza un solo archivo y no verifica tokens", async () => {
+    const r = leerPedido({ ...pedido(), fase: "archivo", archivo: "Programas" });
+    expect(r.ok && r.pedido.fase).toBe("archivo");
+    if (!r.ok) return;
+    const vistos: string[] = [];
+    const out = await generar({ emitir: () => {}, llamar: async (m) => { vistos.push(m[0].content); return { texto: "- 3912 matriculados en la hoja 04 Resultados.", pensamiento: "", finish: "stop" }; } }, r.pedido);
+    expect(vistos[0]).toMatch(/UN SOLO archivo/);
+    expect(out.texto).toMatch(/3912/);
+  });
+  it("la fase «archivo» exige el nombre del archivo", () => {
+    expect(leerPedido({ ...pedido(), fase: "archivo" }).ok).toBe(false);
+  });
+  it("sin indicadores el prompt permite copiar las cifras de las hojas", () => {
+    const r = leerPedido(pedido({ datos: { ...datos, indicadores: [] } }));
+    if (!r.ok) throw new Error("pedido");
+    expect(mensajesSistema(r.pedido.datos, "compleja")).toMatch(/lista de indicadores viene VACÍA/);
+  });
+  it("las notas por archivo llegan a la redacción final", () => {
+    const r = leerPedido(pedido({ datos: { ...datos, analisis: [{ equipo: "Programas", notas: "- Nota larga." }] } }));
+    if (!r.ok) throw new Error("pedido");
+    expect(mensajesUsuario(r.pedido.datos)).toMatch(/analisis_por_archivo.*Nota larga/);
   });
 });

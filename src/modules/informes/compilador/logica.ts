@@ -405,7 +405,27 @@ export interface DatosParaPilo {
   /** Filas de las demás hojas (metas, puntos críticos, logros…) que van a esta sección o la rodean, ya leídas. */
   hojas: { equipo: string; hoja: string; destino: string; encabezados: string[]; filas: string[][] }[];
   textosPrevios: Record<string, string>;
+  /** Notas del análisis de cada archivo por separado (las manda la fase final). */
+  analisis?: { equipo: string; notas: string }[];
 }
+
+/**
+ * Lo que toca UN archivo: sus hojas y los indicadores que ese equipo reportó. Es lo que se manda en la fase
+ * «archivo», para que Pilo analice cada fuente por separado, con todo su razonamiento y sin mezclar.
+ */
+export function datosDeArchivo(d: DatosParaPilo, equipo: string): DatosParaPilo {
+  return {
+    ...d,
+    equipos: d.equipos.filter((e) => e.nombre === equipo),
+    hojas: d.hojas.filter((h) => h.equipo === equipo),
+    indicadores: d.indicadores.filter((i) => i.reporto.some((r) => r.equipo === equipo)),
+    textosPrevios: {},
+    analisis: undefined,
+  };
+}
+
+/** ¿El archivo trae algo que analizar para esta sección? */
+export const archivoAporta = (d: DatosParaPilo, equipo: string): boolean => d.hojas.some((h) => h.equipo === equipo) || d.indicadores.some((i) => i.reporto.some((r) => r.equipo === equipo));
 
 /** Clave estable de un indicador para los tokens `[[clave]]` del texto: «ind_<criterio>_<id>». */
 export const claveDeGrupo = (g: Grupo): string => `ind_c_${g.id}`;

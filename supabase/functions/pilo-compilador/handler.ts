@@ -84,14 +84,24 @@ export function crearManejador(d: DepsManejador) {
           const r = await generar(
             {
               emitir: mandar,
-              llamar: (mensajes, onThinking) => llamarAstra({ dest, mensajes, effort: ESFUERZO[pedido.nivel], maxTokens: cfg.maxTokens, esperaMs: cfg.esperaMs, signal: request.signal, onThinking, fetchFn: d.fetchFn }),
+              llamar: (mensajes, onThinking, opciones) =>
+                llamarAstra({
+                  dest,
+                  mensajes,
+                  effort: opciones?.corto ? "low" : ESFUERZO[pedido.nivel],
+                  maxTokens: cfg.maxTokens,
+                  esperaMs: cfg.esperaMs,
+                  signal: request.signal,
+                  onThinking,
+                  fetchFn: d.fetchFn,
+                }),
             },
             pedido,
           );
-          mandar("done", { seccion: pedido.datos.seccion.clave, ...r, modelo: { id: "astra", label: ASTRA_ETIQUETA } });
+          mandar("done", { seccion: pedido.datos.seccion.clave, fase: pedido.fase, ...r, modelo: { id: "astra", label: ASTRA_ETIQUETA } });
         } catch (e) {
           if (e instanceof ErrorCompilador) mandar("error", { code: e.code, message: e.message, ...(e.detalle ? { detalle: e.detalle } : {}) });
-          else if (e instanceof ErrorAstra) mandar("error", { code: e.code === "cancelado" || e.code === "tiempo" ? e.code : "proveedor", message: e.message });
+          else if (e instanceof ErrorAstra) mandar("error", { code: e.code === "cancelado" || e.code === "tiempo" || e.code === "bucle" ? e.code : "proveedor", message: e.message });
           else mandar("error", { code: "interno", message: "No se pudo redactar la sección." });
         } finally {
           try {

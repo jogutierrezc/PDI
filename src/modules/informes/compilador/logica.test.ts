@@ -271,3 +271,29 @@ describe("compilar al informe", () => {
     expect(r.bloqueado).toBeTruthy();
   });
 });
+
+import { archivoAporta, datosDeArchivo } from "./logica";
+import type { DatosParaPilo } from "./logica";
+
+describe("análisis archivo por archivo", () => {
+  const ind = (clave: string, equipos: string[]) => ({ clave, nombre: clave, criterio: "c", unidad: "", valor: 1, meta: null, anterior: null, fuentePrimaria: "", conflicto: false, reporto: equipos.map((equipo) => ({ equipo, escribio: "x", valor: 1 })) });
+  const datos = {
+    unidad: "U", anio: 2026, plantilla: "C", seccion: { clave: "s1", titulo: "T", tipo: "narr" },
+    equipos: [{ nombre: "A", plantilla: "B", hojas: ["h1"] }, { nombre: "B", plantilla: "B", hojas: ["h2"] }, { nombre: "C", plantilla: "B", hojas: [] }],
+    indicadores: [ind("ind_c_1", ["A"]), ind("ind_c_2", ["A", "B"])],
+    hojas: [{ equipo: "A", hoja: "h1", destino: "d", encabezados: [], filas: [] }, { equipo: "B", hoja: "h2", destino: "d", encabezados: [], filas: [] }],
+    textosPrevios: { s0: "x" },
+    analisis: [{ equipo: "A", notas: "n" }],
+  } as unknown as DatosParaPilo;
+  it("deja solo lo de un archivo", () => {
+    const b = datosDeArchivo(datos, "B");
+    expect(b.equipos.map((e) => e.nombre)).toEqual(["B"]);
+    expect(b.hojas.map((h) => h.equipo)).toEqual(["B"]);
+    expect(b.indicadores.map((i) => i.clave)).toEqual(["ind_c_2"]);
+    expect(b.analisis).toBeUndefined();
+  });
+  it("un archivo sin hojas ni indicadores no aporta", () => {
+    expect(archivoAporta(datos, "A")).toBe(true);
+    expect(archivoAporta(datos, "C")).toBe(false);
+  });
+});

@@ -11,6 +11,7 @@ import { MODOS } from "../libro-informe";
 import type { ModoAplicacion } from "../libro-informe";
 import type { SeccionDef } from "../types";
 import { EditorConCifras } from "./Editor";
+import { PiloRazonando } from "./PiloRazonando";
 import type { Resolver } from "./Editor";
 import { estadoGrupo, formatoValor, nombreOficial, observacionOficial } from "./logica";
 import type { Cobertura, Decisiones, EstadoGrupo, Grupo, LibroRecibido } from "./logica";
@@ -493,11 +494,7 @@ export function PasoRedactar(p: PropsRedactar) {
                   {trabajando && <Pill tono="idle" corriendo>Redactando</Pill>}
                 </div>
                 {trabajando ? (
-                  <div className="cp-vacio">
-                    <img src={p.imagen("piensa")} alt="" />
-                    <b>Pilo está razonando…</b>
-                    <span>{p.trabajo!.pasos[p.trabajo!.pasos.length - 1] ?? "Leyendo los datos organizados"}</span>
-                  </div>
+                  <PiloRazonando imagen={(m) => p.imagen(m)} pasos={p.trabajo!.pasos} palabras={p.trabajo!.palabras} partes={p.trabajo!.partes} />
                 ) : !b ? (
                   <div className="cp-vacio">
                     <img src={p.imagen("idea")} alt="" />

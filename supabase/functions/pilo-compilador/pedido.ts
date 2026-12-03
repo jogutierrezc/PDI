@@ -7,7 +7,7 @@ export type Nivel = (typeof NIVELES)[number];
 export const esNivel = (v: unknown): v is Nivel => (NIVELES as readonly string[]).includes(String(v));
 
 /** Lo organizado que se manda a Pilo para una sección (un JSON plano; forma en src/modules/informes/compilador/logica.ts). */
-export const MAX_DATOS_BYTES = 400_000;
+export const MAX_DATOS_BYTES = 3_000_000;
 export const MAX_INSTRUCCION = 600;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,10 +33,18 @@ export interface DatosSeccion {
   indicadores: Indicador[];
   hojas: { equipo: string; hoja: string; destino: string; encabezados: string[]; filas: string[][] }[];
   textosPrevios: Record<string, string>;
+  /** Fase final: lo que Pilo dedujo al analizar cada archivo por separado (fase «archivo»). */
+  analisis: { equipo: string; notas: string }[];
 }
+
+/** «archivo»: analiza UN archivo y devuelve notas de análisis. «final»: redacta la sección (con las notas de todos los archivos). */
+export type Fase = "archivo" | "final";
 
 export interface PedidoLeido {
   instancia_id: string;
+  fase: Fase;
+  /** Fase «archivo»: nombre del equipo/archivo que se analiza. */
+  archivo?: string;
   nivel: Nivel;
   instruccion?: string;
   datos: DatosSeccion;
@@ -58,6 +66,9 @@ export function leerPedido(cuerpo: unknown): LecturaPedido {
     if (typeof c.instruccion !== "string") return mal("La instrucción debe ser texto.");
     instruccion = c.instruccion.replace(/\s+/g, " ").trim().slice(0, MAX_INSTRUCCION) || undefined;
   }
+  const fase: Fase = c.fase === "archivo" ? "archivo" : "final";
+  const archivo = typeof c.archivo === "string" ? c.archivo.slice(0, 200) : undefined;
+  if (fase === "archivo" && !archivo) return mal("Falta el nombre del archivo que se analiza.");
   const d = c.datos as Record<string, unknown> | undefined;
   if (!d || typeof d !== "object" || Array.isArray(d)) return mal("Faltan los datos organizados.");
   const tam = new TextEncoder().encode(JSON.stringify(d)).length;
@@ -102,7 +113,11 @@ export function leerPedido(cuerpo: unknown): LecturaPedido {
         filas: (Array.isArray(h.filas) ? h.filas : []).slice(0, 200).map((f) => (Array.isArray(f) ? f.slice(0, 30).map((e) => texto(e, 1500)) : [])),
       };
     }),
+    analisis: (Array.isArray(d.analisis) ? d.analisis : []).slice(0, 40).map((x) => {
+      const a = x as Record<string, unknown>;
+      return { equipo: texto(a.equipo, 200), notas: texto(a.notas, 60_000) };
+    }).filter((a) => a.equipo && a.notas),
     textosPrevios: Object.fromEntries(Object.entries((d.textosPrevios as Record<string, unknown>) ?? {}).slice(0, 20).map(([k, v]) => [k.slice(0, 20), texto(v, 6000)])),
   };
-  return { ok: true, pedido: { instancia_id: id, nivel: c.nivel, instruccion, datos } };
+  return { ok: true, pedido: { instancia_id: id, fase, archivo, nivel: c.nivel, instruccion, datos } };
 }

@@ -417,6 +417,8 @@ export interface Report {
   saberTyt?: SaberTytData[];
   /** Modelos estadísticos publicados (0046). */
   models?: ModelData[];
+  /** Notas de procedencia por conjunto (0300): clave «tipo:id» → texto. Ver notes.ts. */
+  notes?: Record<string, string>;
   /** Orden y visibilidad de los bloques de la ficha. Sin bloques, el orden por defecto. */
   blocks?: ReportBlock[];
   /** Nota metodológica o de alcance. */

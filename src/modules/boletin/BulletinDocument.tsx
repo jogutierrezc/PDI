@@ -30,6 +30,7 @@
    el marco desaparece y cada página es una hoja con la cabecera a sangre.
    ========================================================================== */
 
+import { GeneratedAtContext, stampLong, stampShort, useGeneratedAt } from "./generated-at";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { ALL_YEARS, cutLabel } from "../datos-abiertos/data/terms";
@@ -95,6 +96,7 @@ type TocEntry = {
 
 export function BulletinDocument({ catalog, settings, report, fitWidth, onReady }: BulletinDocumentProps) {
   const { units, chapters, offices } = useMemo(() => compose(catalog, settings), [catalog, settings]);
+  const generatedAt = useMemo(() => new Date(), []);
   const measure = useRef<HTMLDivElement>(null);
   const pagesRef = useRef<HTMLDivElement>(null);
   /** Páginas: índices de unidad y si entran en su variante compacta. */
@@ -376,6 +378,7 @@ export function BulletinDocument({ catalog, settings, report, fitWidth, onReady 
   const tocGroups = tocPages ?? [toc.map((_, index) => index)];
 
   return (
+    <GeneratedAtContext.Provider value={generatedAt}>
     <div className="bol-doc" style={style} lang="es">
       {/* Medida: fuera de pantalla, al ancho exacto del cuerpo. Sin ids: no se enlaza. */}
       <div ref={measure} className="bol-measure" aria-hidden="true">
@@ -417,6 +420,7 @@ export function BulletinDocument({ catalog, settings, report, fitWidth, onReady 
                 {edition}
               </p>
             )}
+            <p className="bol-cover__stamp">{stampLong(generatedAt)}</p>
           </section>
 
           {tocGroups.map((group, g) => (
@@ -492,6 +496,7 @@ export function BulletinDocument({ catalog, settings, report, fitWidth, onReady 
         </div>
       </div>
     </div>
+    </GeneratedAtContext.Provider>
   );
 }
 
@@ -539,6 +544,7 @@ function ContentPage({
           "--bol-chrome-bar": `color-mix(in srgb, var(--bol-line-${report.line}) 58%, #04122a)`,
         } as CSSProperties)
       : undefined;
+  const generatedAt = useGeneratedAt();
   return (
     <section className="bol-page bol-content" style={chrome} aria-label={`Página ${number}`}>
       {images.content && <img className="bol-page__art" src={images.content} alt="" />}
@@ -583,6 +589,7 @@ function ContentPage({
           {chapter ? ` · ${chapter}` : ""}
         </span>
         <span>{cut}</span>
+        {generatedAt && <span>{stampShort(generatedAt)}</span>}
         <a href="#contenido" title="Ir al contenido">
           {number}
           {total ? ` de ${total}` : ""}

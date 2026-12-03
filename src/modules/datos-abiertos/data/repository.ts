@@ -50,6 +50,7 @@ import type {
   OdModelRow,
   OdMedalBoardRow,
   OdMedalEntryRow,
+  OdNoteRow,
   OdValueRow,
 } from "../../../types/database";
 import type {
@@ -120,6 +121,8 @@ export interface OpenDataRows {
   medalEntries: OdMedalEntryRow[];
   tableRows: OdTableRecordRow[];
   blocks: OdReportBlockRow[];
+  /** 0300: vacías si la base aún no tiene la migración. */
+  notes: OdNoteRow[];
 }
 
 const PAGE = 1000;
@@ -189,7 +192,7 @@ async function fetchAll<T>(page: (after: string | null) => PromiseLike<Result<T 
  */
 export type RowFamily =
   | "indicators" | "breakdowns" | "heatmaps" | "maps" | "pipelines" | "histories" | "sections" | "tables"
-  | "rankings" | "saberPro" | "freeSets" | "saberTyt" | "models" | "medalBoards" | "blocks";
+  | "rankings" | "saberPro" | "freeSets" | "saberTyt" | "models" | "medalBoards" | "blocks" | "notes";
 
 interface FetchOptions {
   /** Periodo concreto (intranet). Sin él, el vigente. */
@@ -229,7 +232,7 @@ export async function fetchOpenDataRows({ periodId, includeDrafts = false, reuse
   const empty: OpenDataRows = {
     period, campuses, offices, reports, indicators: [], values: [], breakdowns: [], breakdownValues: [],
     heatmaps: [], heatmapCells: [], maps: [], mapValues: [], pipelines: [], pipelineValues: [], histories: [],
-    historyValues: [], sections: [], tables: [], tableRows: [], rankings: [], rankingEditions: [], saberPro: [], saberProResults: [], freeSets: [], freeSetRows: [], saberTyt: [], saberTytResults: [], models: [], blocks: [], medalBoards: [], medalEntries: [],
+    historyValues: [], sections: [], tables: [], tableRows: [], rankings: [], rankingEditions: [], saberPro: [], saberProResults: [], freeSets: [], freeSetRows: [], saberTyt: [], saberTytResults: [], models: [], blocks: [], notes: [], medalBoards: [], medalEntries: [],
   };
   if (reportIds.length === 0) return empty;
 
@@ -252,7 +255,7 @@ export async function fetchOpenDataRows({ periodId, includeDrafts = false, reuse
     return Promise.resolve((reuse!.rows[key] as unknown as T[]).filter((row) => live.has(parentOf(row))));
   };
 
-  const [indicators, breakdowns, heatmaps, maps, pipelines, histories, sections, tables, rankings, saberPro, freeSets, saberTyt, models, medalBoards, blocks] = await Promise.all([
+  const [indicators, breakdowns, heatmaps, maps, pipelines, histories, sections, tables, rankings, saberPro, freeSets, saberTyt, models, medalBoards, blocks, notes] = await Promise.all([
     head<OdIndicatorRow>("indicators", "indicators", () => supabase.from("od_indicators").select("*").in("report_id", reportIds).order("position").then(unwrap<OdIndicatorRow>)),
     head<OdBreakdownRow>("breakdowns", "breakdowns", () => supabase.from("od_breakdowns").select("*").in("report_id", reportIds).order("position").then(unwrap<OdBreakdownRow>)),
     head<OdHeatmapRow>("heatmaps", "heatmaps", () => supabase.from("od_heatmaps").select("*").in("report_id", reportIds).order("position").then(unwrap<OdHeatmapRow>)),
@@ -268,6 +271,7 @@ export async function fetchOpenDataRows({ periodId, includeDrafts = false, reuse
     head<OdModelRow>("models", "models", () => supabase.from("od_models").select("*").in("report_id", reportIds).order("position").then(unwrapOptional<OdModelRow>)),
     head<OdMedalBoardRow>("medalBoards", "medalBoards", () => supabase.from("od_medal_boards").select("*").in("report_id", reportIds).order("position").then(unwrapOptional<OdMedalBoardRow>)),
     head<OdReportBlockRow>("blocks", "blocks", () => supabase.from("od_report_blocks").select("*").in("report_id", reportIds).order("position").then(unwrap<OdReportBlockRow>)),
+    head<OdNoteRow>("notes", "notes", () => supabase.from("od_notes").select("*").in("report_id", reportIds).then(unwrapOptional<OdNoteRow>)),
   ]);
 
   const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
@@ -342,7 +346,7 @@ export async function fetchOpenDataRows({ periodId, includeDrafts = false, reuse
   return {
     ...empty, indicators, values, breakdowns, breakdownValues, heatmaps, heatmapCells, maps, mapValues, pipelines,
     pipelineValues, histories, historyValues, sections, tables, tableRows, rankings, rankingEditions, saberPro,
-    saberProResults, freeSets, freeSetRows, saberTyt, saberTytResults, models, blocks, medalBoards, medalEntries,
+    saberProResults, freeSets, freeSetRows, saberTyt, saberTytResults, models, blocks, notes, medalBoards, medalEntries,
   };
 }
 
@@ -351,12 +355,17 @@ export async function fetchOpenDataRows({ periodId, includeDrafts = false, reuse
 const num = (v: number | string | null | undefined): number | null =>
   v === null || v === undefined || v === "" ? null : Number(v);
 
+/** La fecha ISO más reciente de una lista (ignora las vacías). */
+function latestUpdate(first: string, others: (string | null | undefined)[]): string {
+  return others.reduce<string>((max, d) => (d && d > max ? d : max), first);
+}
+
 export function assembleCatalog(rows: OpenDataRows): OpenDataCatalog {
   const { period } = rows;
   const years = Array.from({ length: period.end_year - period.start_year + 1 }, (_, i) => period.start_year + i);
   const slugOf = new Map(rows.campuses.map((c) => [c.campus_id, c.slug]));
   const campusSlugs = rows.campuses.map((c) => c.slug);
-  const officeName = new Map(rows.offices.map((o) => [o.id, o.name]));
+  const officeName = new Map(rows.offices.map((o) => [o.id, o.external ? `${o.name} (fuente externa)` : o.name]));
   const source = (officeId: string | null) => (officeId ? officeName.get(officeId) ?? "" : "");
   const campusKey = (id: string | null): CampusId => (id === null ? ALL_CAMPUSES : slugOf.get(id) ?? id);
   /** Años con dato dentro del periodo; sin lista, todos. */
@@ -787,10 +796,12 @@ export function assembleCatalog(rows: OpenDataRows): OpenDataCatalog {
       saberTyt,
       models,
       blocks,
+      notes: Object.fromEntries((rows.notes ?? []).filter((n) => n.report_id === report.id).map((n) => [n.key, n.body])),
       note: report.note || undefined,
       status: report.status,
       position: report.position,
-      updatedAt: report.updated_at,
+      // La última vez que algo del informe cambió: su ficha o cualquiera de sus cifras.
+      updatedAt: latestUpdate(report.updated_at, indicatorRows.flatMap((row) => valuesByIndicator.get(row.id) ?? []).map((v) => v.updated_at)),
     };
   });
 

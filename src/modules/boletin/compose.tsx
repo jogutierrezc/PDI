@@ -28,6 +28,8 @@ import { ALL_YEARS, ANNUAL_RULE_LABEL, cutLabel, TERMS } from "../datos-abiertos
 import type { AnnualRule, Term } from "../datos-abiertos/data/terms";
 import { isMobilityMap, isWorldMap } from "../datos-abiertos/data/types";
 import { indicatorRef, reportGroups } from "../datos-abiertos/data/groups";
+import { coverageText, cutKindOf, noteKeyOfRef, noteOf } from "../datos-abiertos/data/notes";
+import { SheetNote, useSheetNote } from "./sheet-note";
 import { RANKING_SYSTEMS, SCOPES, SCOPE_LABEL, SDGS, latestEdition, parseRank, previousEdition, rankChange, rankOf, rankingShortLabel, scopesPhrase } from "../datos-abiertos/data/rankings";
 import type { ParsedRank, RankScope, RankingData } from "../datos-abiertos/data/rankings";
 import { medalHeadline, medalUnits } from "./medals";
@@ -517,12 +519,15 @@ function IndicatorSheet({
     indicator.aggregation === "reportado" ? "Total reportado aparte." : withData.length ? "Total: suma de campus." : null,
   ].filter(Boolean).join(" ");
 
+  const sheetNote = useSheetNote();
   const noteItems: [string, ReactNode | null | undefined][] = [
     ["Qué mide", indicator.definition],
     ["Reporta", indicator.source],
     ["Cómo se calcula", compact ? null : calculation],
     ["Lectura", compact ? null : DIRECTION_TEXT[indicator.direction]],
     ["Corte", `${cutText(cut)} · ${campusName}`],
+    ["Tipo de corte", compact ? null : sheetNote.cut],
+    ["Nota", compact ? null : sheetNote.note],
   ];
   const notesOnTop = show.notes && notesLength(noteItems) > NOTES_SIDE_MAX;
 
@@ -660,6 +665,7 @@ function ChapterOpener({
   /** Separadores de la ficha que abren sección en este capítulo. */
   sections?: string[];
 }) {
+  const coverage = coverageText(catalog.period, report);
   const keys = report.keyIndicators
     .map((id) => report.indicators.find((i) => i.id === id))
     .filter((i): i is Indicator => Boolean(i))
@@ -714,6 +720,7 @@ function ChapterOpener({
           ))}
         </ol>
       )}
+      {coverage && <p className="bol-chapter__coverage">{coverage}</p>}
       <p className="bol-chapter__meta">
         {cutText(settings.cut)} · {catalog.campuses.find((c) => c.id === settings.campus)?.name ?? "Todos los campus"} · {count}{" "}
         {count === 1 ? "hoja" : "hojas"} en este capítulo
@@ -770,7 +777,15 @@ function DatasetSheet({
   children: ReactNode;
 }) {
   const hasCut = (notes ?? []).some(([label]) => label === "Corte");
-  const items: [string, ReactNode][] = [["Qué muestra", description], ["Reporta", source], ...(notes ?? []), ...(cut && !hasCut ? ([["Corte", cut]] as [string, ReactNode][]) : [])];
+  const sheetNote = useSheetNote();
+  const items: [string, ReactNode][] = [
+    ["Qué muestra", description],
+    ["Reporta", source],
+    ...(notes ?? []),
+    ...(cut && !hasCut ? ([["Corte", cut]] as [string, ReactNode][]) : []),
+    ...(sheetNote.cut ? ([["Tipo de corte", sheetNote.cut]] as [string, ReactNode][]) : []),
+    ...(sheetNote.note ? ([["Nota", sheetNote.note]] as [string, ReactNode][]) : []),
+  ];
   const onTop = wide || notesLength(items) > NOTES_SIDE_MAX;
   return (
     <article className="bol-sheet" data-notes={onTop ? undefined : true} data-wide={onTop || undefined}>
@@ -2107,8 +2122,16 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
         kind: "indicador",
         report,
         title: indicator.label,
-        node: <IndicatorSheet indicator={indicator} catalog={catalog} settings={settings} show={item.show} />,
-        compact: <IndicatorSheet indicator={indicator} catalog={catalog} settings={settings} show={item.show} compact />,
+        node: (
+          <SheetNote text={noteOf(report, `indicador:${indicator.id}`)} cut={cutKindOf(report, `indicador:${indicator.id}`)}>
+            <IndicatorSheet indicator={indicator} catalog={catalog} settings={settings} show={item.show} />
+          </SheetNote>
+        ),
+        compact: (
+          <SheetNote text={noteOf(report, `indicador:${indicator.id}`)} cut={cutKindOf(report, `indicador:${indicator.id}`)}>
+            <IndicatorSheet indicator={indicator} catalog={catalog} settings={settings} show={item.show} compact />
+          </SheetNote>
+        ),
       });
       refOf.set(body[body.length - 1], indicatorRef(indicator.id));
     }
@@ -2218,7 +2241,13 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
         // Sin cifras, el conjunto no dibuja nada: siempre se omite.
         if (!node) return;
         credit(source, report);
-        body.push({ key: `${report.slug}-d-${item.ref}-${index}`, kind: "conjunto", report, title, node, tight });
+        const noteKey = noteKeyOfRef(item.ref);
+        const noted = (
+          <SheetNote text={noteOf(report, noteKey)} cut={noteKey ? cutKindOf(report, noteKey) : undefined}>
+            {node}
+          </SheetNote>
+        );
+        body.push({ key: `${report.slug}-d-${item.ref}-${index}`, kind: "conjunto", report, title, node: noted, tight });
         refOf.set(body[body.length - 1], item.ref);
       });
     }

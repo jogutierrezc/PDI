@@ -1166,6 +1166,8 @@ export interface OdOffice {
   name: string;
   contact_email: string;
   position: number;
+  /** 0301: entidad ajena a la UDES. Sin la migración, undefined. */
+  external?: boolean;
 }
 
 export interface OdReportRow {
@@ -1418,6 +1420,15 @@ export interface OdSectionRequest {
   dato: string;
   responsable: string;
   periodicidad: string;
+}
+
+/** 0300: nota de procedencia de un conjunto (`key` = «tipo:id»). */
+export interface OdNoteRow {
+  id: string;
+  report_id: string;
+  key: string;
+  body: string;
+  updated_at: string;
 }
 
 export interface OdSectionRow {

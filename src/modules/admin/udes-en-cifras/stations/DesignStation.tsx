@@ -22,6 +22,7 @@ import type { StationProps } from "../OdAdmin";
 import { useSaveBlocks } from "../od-data";
 import { Panel, SaveState, StageEmpty } from "../ui";
 import { ImageGrid } from "./ImageGrid";
+import { NotesPanel } from "./NotesPanel";
 import { BLOCK_HELP } from "../block-help";
 import { BreakdownModePicker, KpiModePicker } from "../taller/KpiModePicker";
 
@@ -33,7 +34,12 @@ const newSlot = () => Math.random().toString(36).slice(2, 10);
 export function DesignStation({ data, report, canEdit }: StationProps) {
   if (!report?.uuid) return <StageEmpty title="Elige un informe">El diseño se decide ficha por ficha.</StageEmpty>;
   const blocks = data.rows.blocks.filter((b) => b.report_id === report.uuid).sort((a, b) => a.position - b.position);
-  return <DesignEditor key={report.uuid + blocks.map((b) => `${b.id}${b.position}${b.visible}${JSON.stringify(b.settings)}`).join()} data={data} reportId={report.uuid} reportSlug={report.slug} blocks={blocks} canEdit={canEdit} />;
+  return (
+    <>
+      <DesignEditor key={report.uuid + blocks.map((b) => `${b.id}${b.position}${b.visible}${JSON.stringify(b.settings)}`).join()} data={data} reportId={report.uuid} reportSlug={report.slug} blocks={blocks} canEdit={canEdit} />
+      <NotesPanel report={report} canEdit={canEdit} />
+    </>
+  );
 }
 
 function DesignEditor({ data, reportId, reportSlug, blocks, canEdit }: { data: StationProps["data"]; reportId: string; reportSlug: string; blocks: OdReportBlockRow[]; canEdit: boolean }) {

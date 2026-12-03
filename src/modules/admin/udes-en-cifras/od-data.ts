@@ -55,6 +55,7 @@ import { assembleCatalog, fetchOpenDataRows } from "../../datos-abiertos/data/re
 import type { OpenDataRows, RowFamily } from "../../datos-abiertos/data/repository";
 import { ReloadPlan } from "./reload-plan";
 import { openDataKeys } from "../../datos-abiertos/data/open-data";
+import { cleanNote } from "../../datos-abiertos/data/notes";
 import type { TytBenchmarks } from "../../datos-abiertos/data/saber-tyt";
 import type { AlphaData } from "../../datos-abiertos/data/saber-alpha";
 import type { OpenDataCatalog } from "../../datos-abiertos/data/types";
@@ -193,7 +194,12 @@ export function useMakeCurrentPeriod() {
 export function useCopyPeriod() {
   return useOdMutation(
     async ({ source, label, start, end }: { source: string; label: string; start: number; end: number }) =>
-      run(supabase.rpc("od_copy_period", { source, new_label: label, new_start: start, new_end: end })),
+      run(supabase.rpc("od_copy_period", { source, new_label: label, new_start: start, new_end: end })).then(async (target) => {
+        // 0300: las notas de procedencia pasan al periodo nuevo; sin la migración, no pasa nada.
+        const id = Array.isArray(target) ? target[0] : target;
+        if (typeof id === "string") await supabase.rpc("od_copy_notes", { source_period: source, target_period: id });
+        return target;
+      }),
   );
 }
 
@@ -219,8 +225,11 @@ export function useSavePeriodCampuses() {
 
 export function useSaveOffice() {
   return useOdMutation(async (office: Partial<OdOffice> & { name: string }) => {
-    if (office.id) await run(supabase.from("od_offices").update({ name: office.name, contact_email: office.contact_email ?? "" }).eq("id", office.id));
-    else await run(supabase.from("od_offices").insert({ name: office.name, contact_email: office.contact_email ?? "", position: office.position ?? 99 }));
+    // Sin la migración 0301 la columna no existe: solo se envía si hay algo que decir.
+    const flag = office.external === undefined || office.external === false ? {} : { external: true };
+    const external = office.external === undefined ? {} : { external: office.external };
+    if (office.id) await run(supabase.from("od_offices").update({ name: office.name, contact_email: office.contact_email ?? "", ...external }).eq("id", office.id));
+    else await run(supabase.from("od_offices").insert({ name: office.name, contact_email: office.contact_email ?? "", position: office.position ?? 99, ...flag }));
   }, { families: [] });
 }
 
@@ -812,6 +821,29 @@ export function useDeleteDataset() {
   return useOdMutation(async ({ table, id }: { table: DatasetTable; id: string }) => {
     await run(supabase.from(table).delete().eq("id", id));
   });
+}
+
+/**
+ * Guarda las notas de procedencia de un informe (0300). `changes`: clave → texto;
+ * un texto vacío borra la nota.
+ */
+export function useSaveNotes() {
+  return useOdMutation(
+    async ({ reportId, changes }: { reportId: string; changes: Record<string, string> }) => {
+      const upserts = Object.entries(changes).filter(([, body]) => cleanNote(body));
+      const drops = Object.entries(changes).filter(([, body]) => !cleanNote(body)).map(([key]) => key);
+      if (upserts.length) {
+        await run(
+          supabase.from("od_notes").upsert(
+            upserts.map(([key, body]) => ({ report_id: reportId, key, body: cleanNote(body) })),
+            { onConflict: "report_id,key" },
+          ),
+        );
+      }
+      if (drops.length) await run(supabase.from("od_notes").delete().eq("report_id", reportId).in("key", drops));
+    },
+    { families: ["notes"] },
+  );
 }
 
 export function useSaveBlocks() {

@@ -205,13 +205,13 @@ function CampusPanel({ periodId, canEdit, selected }: { periodId: string; canEdi
 function OfficesPanel({ offices, canEdit }: { offices: OdOffice[]; canEdit: boolean }) {
   const save = useSaveOffice();
   const remove = useDeleteOffice();
-  const [draft, setDraft] = useState({ name: "", contact_email: "" });
+  const [draft, setDraft] = useState({ name: "", contact_email: "", external: false });
 
   return (
     <Panel
       id="oda-oficinas"
       title="Oficinas fuente"
-      description='Aparecen como "Reporta:" en cada cifra del portal.'
+      description='Aparecen como "Reporta:" en cada cifra del portal y del Boletín. Si la fuente no es una dependencia de la UDES, márquela como fuente externa: así se rotula.'
       actions={<SaveState pending={save.isPending || remove.isPending} error={save.error ?? remove.error} success={save.isSuccess || remove.isSuccess} />}
     >
       <ul className="oda-office-list">
@@ -225,11 +225,15 @@ function OfficesPanel({ offices, canEdit }: { offices: OdOffice[]; canEdit: bool
           onSubmit={(event) => {
             event.preventDefault();
             if (!draft.name.trim()) return;
-            save.mutate({ name: draft.name.trim(), contact_email: draft.contact_email.trim(), position: offices.length + 1 }, { onSuccess: () => setDraft({ name: "", contact_email: "" }) });
+            save.mutate({ name: draft.name.trim(), contact_email: draft.contact_email.trim(), position: offices.length + 1, external: draft.external }, { onSuccess: () => setDraft({ name: "", contact_email: "", external: false }) });
           }}
         >
           <input aria-label="Nombre de la oficina" placeholder="Nombre de la oficina" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <input aria-label="Correo de contacto" placeholder="Correo (opcional)" type="email" value={draft.contact_email} onChange={(e) => setDraft({ ...draft, contact_email: e.target.value })} />
+          <label className="oda-check">
+            <input type="checkbox" checked={draft.external} onChange={(e) => setDraft({ ...draft, external: e.target.checked })} />
+            Fuente externa
+          </label>
           <button type="submit" className="button-secondary" disabled={!draft.name.trim()}>
             <Icon name="plus" size={15} /> Añadir
           </button>
@@ -245,6 +249,10 @@ function OfficeRow({ office, canEdit, onSave, onDelete }: { office: OdOffice; ca
   return (
     <li>
       <input className="oda-inline-input" aria-label="Nombre de la oficina" value={name} disabled={!canEdit} onChange={(e) => setName(e.target.value)} />
+      <label className="oda-check">
+        <input type="checkbox" checked={office.external === true} disabled={!canEdit} onChange={(e) => onSave({ ...office, external: e.target.checked })} />
+        Fuente externa
+      </label>
       {changed && (
         <button type="button" className="oda-link-button" onClick={() => onSave({ ...office, name: name.trim() })}>
           Guardar

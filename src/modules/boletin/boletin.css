@@ -262,8 +262,8 @@
   right: 16mm;
   bottom: 7mm;
   display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 8mm;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 6mm;
   padding-top: 2mm;
   color: var(--bol-ink-3);
   border-top: 0.25mm solid var(--bol-rule);
@@ -2923,4 +2923,24 @@
 
 .bol-analysis__head .bol-analysis__keys {
   margin-top: 1mm;
+}
+
+/* Cuándo se descargó el documento: en la portada y en el pie de cada página. */
+.bol-cover__stamp {
+  position: absolute;
+  left: 15mm;
+  right: 15mm;
+  bottom: 9mm;
+  margin: 0;
+  color: #ffffff;
+  font-size: 3.2mm;
+  text-align: center;
+  text-shadow: 0 0.3mm 1.2mm rgba(7, 43, 88, 0.55);
+}
+
+.bol-chapter__coverage {
+  margin: 3mm 0 0;
+  color: var(--bol-ink-2, var(--bol-ink-3));
+  font-size: 3mm;
+  line-height: 1.35;
 }

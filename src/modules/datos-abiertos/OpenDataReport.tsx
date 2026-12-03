@@ -21,7 +21,7 @@
    voltea como una paleta y las cifras se reescriben.
    ========================================================================== */
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { ContextBar } from "../../components/layout/ContextBar";
 import { Link, useParams } from "react-router-dom";
@@ -49,6 +49,8 @@ import { PivotTable } from "./components/PivotTable";
 import { LeakyPipeline } from "./components/LeakyPipeline";
 import { SplitFlap } from "./components/SplitFlap";
 import { ReportSectionView, SECTION_STATUS_LABEL } from "./components/ReportSection";
+import { BlockNotes } from "./components/BlockNotes";
+import { coverageText, cutKindOf, noteOf } from "./data/notes";
 import { TableBlock } from "./components/TableBlock";
 import {
   findReport,
@@ -81,6 +83,12 @@ import { PredictiveModel } from "./components/PredictiveModel";
 import { CustomTablesBlock, FreeSetBlock } from "./components/FreeSetBlock";
 import { ALL_CAMPUSES, MAP_MODE_TITLE, isMobilityMap, isWorldMap } from "./data/types";
 import "./datos-abiertos.css";
+
+const updatedFormat = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long", year: "numeric" });
+function formatUpdated(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : updatedFormat.format(date);
+}
 
 export function OpenDataReport() {
   const { slug } = useParams();
@@ -222,7 +230,26 @@ function ReportContent({ data, report, year, term, campus, setYear, setTerm, set
     document.getElementById("od-evolucion")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const renderBlock = (block: ReportBlock, key: string, inSection: boolean): ReactNode => {
+  const coverage = useMemo(() => coverageText(data.period, report), [data.period, report]);
+
+  /** Las notas de procedencia de los conjuntos que muestra un bloque (0300). */
+  const notesOf = (block: ReportBlock) => {
+    const targets = exportsOfBlock(exports, block).map((e) => ({ key: e.id, label: e.label, group: e.group }));
+    if (block.kind === "kpis") {
+      const chosen = picks.indicators(block);
+      for (const id of chosen) {
+        const indicator = report.indicators.find((i) => i.id === id);
+        if (indicator) targets.push({ key: `indicador:${id}`, label: indicator.label, group: "Indicadores" });
+      }
+    }
+    return targets.flatMap((t) => {
+      const text = noteOf(report, t.key);
+      const cut = cutKindOf(report, t.key);
+      return text || cut ? [{ ...t, text, cut }] : [];
+    });
+  };
+
+  const renderBlockPlain = (block: ReportBlock, key: string, inSection: boolean): ReactNode => {
     switch (block.kind) {
       case "kpis": {
         const chosen = picks.indicators(block);
@@ -658,6 +685,20 @@ function ReportContent({ data, report, year, term, campus, setYear, setTerm, set
     }
   };
 
+  /** El bloque y, debajo, las notas de procedencia de sus cifras. */
+  const renderBlock = (block: ReportBlock, key: string, inSection: boolean): ReactNode => {
+    const node = renderBlockPlain(block, key, inSection);
+    if (!node) return node;
+    const notes = notesOf(block);
+    if (notes.length === 0) return node;
+    return (
+      <Fragment key={key}>
+        {node}
+        <BlockNotes notes={notes} />
+      </Fragment>
+    );
+  };
+
   return (
     <>
       {/* Regresar, boletines y los informes: la barra de contexto de los portales.
@@ -700,6 +741,18 @@ function ReportContent({ data, report, year, term, campus, setYear, setTerm, set
                   {data.illustrative && <span className="od-stamp">Cifras ilustrativas</span>}
                 </dd>
               </div>
+              {report.updatedAt && (
+                <div>
+                  <dt>Última actualización</dt>
+                  <dd>{formatUpdated(report.updatedAt)}</dd>
+                </div>
+              )}
+              {coverage && (
+                <div>
+                  <dt>Cobertura</dt>
+                  <dd>{coverage}</dd>
+                </div>
+              )}
             </dl>
           </div>
 

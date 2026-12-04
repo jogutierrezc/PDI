@@ -13,6 +13,7 @@ import { gsap } from "gsap";
 import { puedeEditar } from "../estados";
 import { aprobadosParaSeguro } from "./auxiliares";
 import { leerLibro } from "../libro-informe";
+import { indexarArchivo } from "./indice";
 import type { ModoAplicacion } from "../libro-informe";
 import { partesTexto, type Resuelto } from "../tokens";
 import type { AnexoRow, CicloRow, ContenidoSeccion, InstanciaRow, PilarRef, RolInforme, SeccionDef } from "../types";
@@ -275,16 +276,17 @@ export function Compilador(p: Props) {
           onThinking: (t: string) => setPensar((x) => ({ ...x, pensamiento: (x.pensamiento + t).slice(-8000) })),
           onPart: (s: { n: number; palabras: number }) => setTrabajo((t) => (t ? { ...t, partes: s.n, palabras: s.palabras } : t)),
         };
-        // 1. Archivo por archivo: cada fuente se analiza aparte (su propia llamada, sin tope de razonamiento).
+        // 1. Indexar cada archivo (lectura simplificada, con código): literal, instantáneo y sin gastar razonamiento.
+        //    Astra ya no «analiza» archivos: redacta a partir de este índice.
         const fuentes = datos.equipos.map((e) => e.nombre).filter((nombre) => archivoAporta(datos, nombre));
         const analisis: { equipo: string; notas: string }[] = [];
-        let pensado = 0;
-        for (const [k, equipo] of fuentes.entries()) {
-          prefijo = `Archivo ${k + 1} de ${fuentes.length} · `;
-          setPensar((x) => ({ ...x, pensamiento: "" }));
-          const a = await redactarSeccion({ instancia_id: p.inst.id, nivel: estado.nivel, fase: "archivo", archivo: equipo, datos: datosDeArchivo(datos, equipo) }, manejadores);
-          analisis.push({ equipo, notas: a.texto });
-          pensado += a.pensamiento_s;
+        const pensado = 0;
+        for (const equipo of fuentes) {
+          const i = indexarArchivo(datosDeArchivo(datos, equipo), equipo);
+          analisis.push({ equipo, notas: i.notas });
+          const paso = `Indexé «${equipo}»: ${i.hojas} hojas, ${i.filas} filas, ${i.cifras} cifras${i.faltantes ? `, ${i.faltantes} celdas sin dato` : ""}`;
+          setTrabajo((t) => (t ? { ...t, pasos: [...t.pasos, paso] } : t));
+          setPensar((x) => ({ ...x, pasos: [...x.pasos, paso] }));
         }
         // 2. La redacción de la sección con las notas de todos los archivos.
         prefijo = fuentes.length ? "Redacción final · " : "";

@@ -13,6 +13,13 @@ import { ESFUERZO } from "./prompt.ts";
 
 export const ASTRA_ETIQUETA = "Pilo Astra 1.0";
 
+/** Caracteres de razonamiento que se toleran antes de cortar y reintentar (sin haber escrito aún). */
+export const PENSAMIENTO_TOPE = 14_000;
+export const PENSAMIENTO_CORTO = 3_000;
+/** Tiempo máximo por llamada: dos intentos caben dentro del tiempo de vida de la función. */
+export const TECHO_LLAMADA_MS = 100_000;
+export const TECHO_REINTENTO_MS = 60_000;
+
 export interface ConfigAstra {
   habilitado: boolean;
   destino: DestinoAstra | null;
@@ -80,6 +87,11 @@ export function crearManejador(d: DepsManejador) {
             /* la persona cerró la página */
           }
         };
+        let terminado = false;
+        const cerrar = (e: string, datos: unknown) => {
+          terminado = true;
+          mandar(e, datos);
+        };
         try {
           const r = await generar(
             {
@@ -92,18 +104,24 @@ export function crearManejador(d: DepsManejador) {
                   maxTokens: cfg.maxTokens,
                   esperaMs: cfg.esperaMs,
                   signal: request.signal,
+                  // Razonar tiene tope: con el índice ya hecho no hace falta más, y un razonamiento sin fin dejaba
+                  // la conexión colgada sin respuesta. Si se pasa, se reintenta una vez con razonamiento corto.
+                  pensamientoMaxChars: opciones?.corto ? PENSAMIENTO_CORTO : PENSAMIENTO_TOPE,
+                  techoMs: opciones?.corto ? TECHO_REINTENTO_MS : TECHO_LLAMADA_MS,
                   onThinking,
                   fetchFn: d.fetchFn,
                 }),
             },
             pedido,
           );
-          mandar("done", { seccion: pedido.datos.seccion.clave, fase: pedido.fase, ...r, modelo: { id: "astra", label: ASTRA_ETIQUETA } });
+          cerrar("done", { seccion: pedido.datos.seccion.clave, fase: pedido.fase, ...r, modelo: { id: "astra", label: ASTRA_ETIQUETA } });
         } catch (e) {
-          if (e instanceof ErrorCompilador) mandar("error", { code: e.code, message: e.message, ...(e.detalle ? { detalle: e.detalle } : {}) });
-          else if (e instanceof ErrorAstra) mandar("error", { code: e.code === "cancelado" || e.code === "tiempo" || e.code === "bucle" ? e.code : "proveedor", message: e.message });
-          else mandar("error", { code: "interno", message: "No se pudo redactar la sección." });
+          if (e instanceof ErrorCompilador) cerrar("error", { code: e.code, message: e.message, ...(e.detalle ? { detalle: e.detalle } : {}) });
+          else if (e instanceof ErrorAstra) cerrar("error", { code: e.code === "cancelado" || e.code === "tiempo" || e.code === "bucle" ? e.code : "proveedor", message: e.message });
+          else cerrar("error", { code: "interno", message: "No se pudo redactar la sección." });
         } finally {
+          // Ninguna salida sin respuesta: la pantalla siempre recibe un «done» o un «error».
+          if (!terminado) mandar("error", { code: "tiempo", message: "Pilo no alcanzó a terminar. Intente de nuevo." });
           try {
             controller.close();
           } catch {

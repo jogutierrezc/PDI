@@ -312,13 +312,17 @@ function GraficaCumplimiento({ filas, titulo }: { filas: { nombre: string; compl
   );
 }
 
-const hostDe = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return "Enlace";
-  }
-};
+/* El informe es un documento público: no lleva direcciones web ni enlaces. De cada soporte queda su título
+   (el documento, el origen); la dirección se conserva en el sistema, no en el PDF. */
+const URL_SUELTA = /\b(?:https?:\/\/|www\.)[^\s)\]]*[^\s)\].,;:]/gi;
+const COLUMNA_ENLACE = /^\s*(enlaces?|url|links?|v[ií]nculos?|direcci[oó]n web|hiperv[ií]nculos?)\s*$/i;
+/** Quita las direcciones web de un texto, sin dejar signos huérfanos. */
+export const sinUrls = (texto: string): string => texto.replace(URL_SUELTA, "").replace(/\s*[([]\s*[)\]]/g, "").replace(/[ \t]{2,}/g, " ").replace(/\s+([,.;:])/g, "$1").trim();
+/** Una tabla libre sin sus columnas de enlace y con las direcciones fuera del resto de las celdas. */
+export function tablaPublica(encabezados: string[], filas: string[][]): { encabezados: string[]; filas: string[][] } {
+  const quedan = encabezados.map((e, n) => (COLUMNA_ENLACE.test(e) ? -1 : n)).filter((n) => n >= 0);
+  return { encabezados: quedan.map((n) => encabezados[n]), filas: filas.map((f) => quedan.map((n) => sinUrls(f[n] ?? ""))) };
+}
 
 const fechaCorta = (iso: string) => {
   if (!iso) return "—";
@@ -326,7 +330,7 @@ const fechaCorta = (iso: string) => {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
 };
 
-const enlaceEvidencia = (url: string) => (url ? <a href={url}>{hostDe(url)}</a> : "—");
+const enlaceEvidencia = (url: string) => (url ? "Con evidencia" : "—");
 
 const COLUMNAS_ACCION_PLAN: ColT[] = [{ etiqueta: "Acción" }, { etiqueta: "Estado", ancho: "22mm" }, { etiqueta: "Avance", num: true, ancho: "15mm" }, { etiqueta: "Actividades", num: true, ancho: "21mm" }, { etiqueta: "Evidencia", ancho: "26mm" }];
 
@@ -450,7 +454,7 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
   });
 
   const texto = (clave: string, t: string, eyebrow?: string) => {
-    const ps = parrafosDe(t);
+    const ps = parrafosDe(sinUrls(t)).filter((x) => x.trim());
     ps.forEach((p, n) => {
       if (n === 0 && eyebrow) u.push(unidadFija(k(`${clave}:e`), i, <div className="vi-u" style={{ paddingBottom: "1.5mm" }}><span className="vi-eyebrow" style={{ marginBottom: 0 }}>{eyebrow}</span></div>, { pegar: true }));
       u.push(unidadParrafo(k(`${clave}:${n}`), i, p));
@@ -476,7 +480,7 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
             x.bloques.forEach((b, q) => {
               if (b.tipo === "texto") texto(`${ka}:b${q}`, b.texto);
               else if (b.tipo === "drive") u.push(...unidadesDrive(s, i, r, b.drive, k(`${ka}:b${q}:drive`)));
-              else u.push(unidadTabla(k(`${ka}:b${q}:tabla`), i, { titulo: b.titulo.trim() || undefined, columnas: b.encabezados.map((c) => ({ etiqueta: c })), filas: b.filas.map((f) => ({ celdas: b.encabezados.map((_, y) => f[y] ?? "") })), nota: b.nota.trim() || undefined }));
+              else u.push(unidadTabla(k(`${ka}:b${q}:tabla`), i, { titulo: b.titulo.trim() || undefined, columnas: tablaPublica(b.encabezados, b.filas).encabezados.map((c) => ({ etiqueta: c })), filas: tablaPublica(b.encabezados, b.filas).filas.map((f) => ({ celdas: f })), nota: b.nota.trim() || undefined }));
             });
           });
         });
@@ -726,8 +730,8 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
       if (s.filas.length) {
         u.push(
           unidadTabla(k("filas"), i, {
-            columnas: s.columnas.map((c) => ({ etiqueta: c })),
-            filas: s.filas.map((f) => ({ celdas: s.columnas.map((_, n) => f[n] ?? "") })),
+            columnas: tablaPublica(s.columnas, s.filas).encabezados.map((c) => ({ etiqueta: c })),
+            filas: tablaPublica(s.columnas, s.filas).filas.map((f) => ({ celdas: f })),
           }),
         );
       } else sinContenido();
@@ -763,8 +767,8 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
           u.push(
             unidadTabla(k(`b${n}:tabla`), i, {
               titulo: b.titulo.trim() || undefined,
-              columnas: b.encabezados.map((c) => ({ etiqueta: c })),
-              filas: b.filas.map((f) => ({ celdas: b.encabezados.map((_, x) => f[x] ?? "") })),
+              columnas: tablaPublica(b.encabezados, b.filas).encabezados.map((c) => ({ etiqueta: c })),
+              filas: tablaPublica(b.encabezados, b.filas).filas.map((f) => ({ celdas: f })),
               nota: b.nota.trim() || undefined,
             }),
           );
@@ -783,8 +787,7 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
                 String(a.n),
                 <>
                   {a.nombre}
-                  {a.enlace ? <small>{a.enlace}</small> : null}
-                </>,
+                                  </>,
                 a.descripcion,
               ],
             })),
@@ -796,8 +799,8 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
         u.push(
           unidadTabla(k("evp"), i, {
             titulo: "Evidencias de las acciones y actividades del plan",
-            columnas: [{ etiqueta: "Origen" }, { etiqueta: "Enlace", ancho: "46mm" }],
-            filas: s.evidenciasPlan.map((e) => ({ celdas: [e.origen, <a key="l" href={e.url}>{hostDe(e.url)}</a>] })),
+            columnas: [{ etiqueta: "Origen" }, { etiqueta: "Soporte", ancho: "46mm" }],
+            filas: s.evidenciasPlan.map((e) => ({ celdas: [e.origen, "Con evidencia"] })),
           }),
         );
       }

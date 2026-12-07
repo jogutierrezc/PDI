@@ -12,6 +12,7 @@ import type { DatosCifra } from "../datos";
 import { DIMS } from "../plantillas";
 import type { CifraRow, DimId, PilarRef } from "../types";
 import { dimDeConsulta } from "../catalogo";
+import { useSedeFija } from "./sede-fija";
 import { FormPropio, TileCifra, TilePropia } from "./Cifras";
 import type { NuevoPropio } from "./Cifras";
 import { SemaforoPill } from "./comunes";
@@ -60,7 +61,9 @@ function Selector({
 }) {
   const [texto, setTexto] = useState("");
   const [informe, setInforme] = useState("");
-  const [sede, setSede] = useState("");
+  // En el informe de un campus la sede es la de la unidad y no se cambia.
+  const fija = useSedeFija();
+  const [sede, setSede] = useState(fija);
   const informes = useMemo(() => informesDe(catalogo.datos), [catalogo.datos]);
   const lista = useMemo(() => filtrarCatalogo(catalogo.datos, texto, informe, dim), [catalogo.datos, texto, informe, dim]);
   const mostrados = lista.slice(0, 40);
@@ -78,8 +81,8 @@ function Selector({
           ))}
         </select>
         {sedes.length > 0 && (
-          <select className="inf-in" value={sede} onChange={(e) => setSede(e.target.value)} aria-label="Sede">
-            <option value="">Toda la UDES</option>
+          <select className="inf-in" value={fija || sede} disabled={Boolean(fija)} title={fija ? "La sede es la de su unidad" : undefined} onChange={(e) => setSede(e.target.value)} aria-label="Sede">
+            {!fija && <option value="">Toda la UDES</option>}
             {sedes.map((s) => (
               <option key={s.slug} value={s.slug}>
                 {s.nombre}
@@ -97,7 +100,7 @@ function Selector({
       <ul className="inf-pick__lista">
         {mostrados.map((i) => (
           <li key={`${i.informe}|${i.clave}`}>
-            <button type="button" onClick={() => elegir(i, sede)}>
+            <button type="button" onClick={() => elegir(i, fija || sede)}>
               <b>{i.nombre}</b>
               <span>
                 {i.informeNombre}

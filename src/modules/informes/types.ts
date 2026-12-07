@@ -339,6 +339,8 @@ export interface UnidadRef {
   kind: string;
   code: string | null;
   parent_id: string | null;
+  /** Slug del campus de la unidad (0297: la Vicerrectoría Académica de Cúcuta es de «cucuta»); vacío = toda la UDES. */
+  sedeSlug?: string | null;
 }
 
 /** Una sede (Bucaramanga, Cúcuta, Valledupar, Bogotá) de la tabla campuses. */

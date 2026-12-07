@@ -209,10 +209,12 @@ export function useUnidades() {
       if (conSede.error) {
         return revisar<UnidadRef[] | null>(await supabase.from("units").select("id, name, kind, code, parent_id").order("position")) ?? [];
       }
-      const sedes = await supabase.from("campuses").select("id, name");
-      const nombreSede = new Map(((sedes.data ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
+      const sedes = await supabase.from("campuses").select("id, name, slug");
+      const nombreSede = new Map(((sedes.data ?? []) as { id: string; name: string; slug: string }[]).map((s) => [s.id, s.name]));
+      const slugSede = new Map(((sedes.data ?? []) as { id: string; name: string; slug: string }[]).map((s) => [s.id, s.slug]));
       return ((conSede.data ?? []) as (UnidadRef & { campus_id: string | null })[]).map(({ campus_id, ...u }) => ({
         ...u,
+        sedeSlug: campus_id ? (slugSede.get(campus_id) ?? null) : null,
         name: nombreConSedeDeUnidad(u.name, campus_id ? nombreSede.get(campus_id) : undefined),
       }));
     },

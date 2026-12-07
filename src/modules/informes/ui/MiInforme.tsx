@@ -49,6 +49,7 @@ import { AYUDA_TIPO, DIMS, LETRAS, PLANTILLAS, cifraDef, clavesDe, plantillaSuge
 import { controlesSeccion, ETIQUETA_AVANCE } from "../validacion";
 import type { AnexoRow, CicloRow, ContenidoSeccion, InstanciaRow, PilarRef, Plantilla, RequisitoRow, ResumenGestion, RolActor, SeccionDef, SedeInforme, UnidadRef } from "../types";
 import { EncabezadoObjetivo, enlaceInforme, useObjetivoInforme } from "./objetivo";
+import { SedeFijaContext } from "./sede-fija";
 import { CargaEvidencias, Logros, Matriz, TablaAnexos, TablaFilas, TablaMetas } from "./Bloques";
 import { Dimensiones } from "./Dimensiones";
 import { LibroExcel } from "./LibroExcel";
@@ -108,7 +109,9 @@ export function MiInforme({ ciclo, requisitos }: { ciclo: CicloRow; requisitos: 
       {o.planeacion && <TodosLosInformes ciclo={ciclo} />}
       <EncabezadoObjetivo o={o} base={`${BASE}/mi-informe`} />
       {o.instancia ? (
-        <Editor key={o.instancia.id} inst={o.instancia} ciclo={ciclo} requisitos={requisitos} unidad={unidad} sede={o.sede} actor={o.actor} soloVer={o.soloVer} />
+        <SedeFijaContext.Provider value={o.unidad.sedeSlug ?? ""}>
+          <Editor key={o.instancia.id} inst={o.instancia} ciclo={ciclo} requisitos={requisitos} unidad={unidad} sede={o.sede} actor={o.actor} soloVer={o.soloVer} />
+        </SedeFijaContext.Provider>
       ) : (
         <SinAbrir ciclo={ciclo} unidad={unidad} sede={o.sede} unidadId={o.unidad.id} puedeAbrir={o.planeacion} />
       )}

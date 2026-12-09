@@ -52,6 +52,8 @@ sobre la plantilla institucional «Bucaramanga Plantilla Presentación 2026».
 
 ## No incluido en esta fase
 
-- **Exportar a `.pptx`.** Hoy se exporta con «PDF / Imprimir» (16:9, `@page 1920×1080 px`). Para `.pptx` habría que
-  mapear cada tipo de diapositiva a objetos de PowerPoint (por ejemplo con `pptxgenjs`), usando los mismos fondos.
 - Presentar con notas del orador en una segunda ventana.
+
+## Descargar PPTX
+
+`exportarPptx.ts` (pptxgenjs, carga diferida): cada tipo de diapositiva se dibuja con cuadros de texto, tablas y gráficas nativas de PowerPoint sobre los mismos fondos (`/presentaciones/fondoN.jpg`); las notas del orador van a las notas. Botón «Descargar PPTX» en el visor.

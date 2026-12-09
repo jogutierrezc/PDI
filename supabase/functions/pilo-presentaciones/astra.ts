@@ -38,6 +38,8 @@ export interface OpcionesLlamada {
   techoMs?: number;
   /** Si el razonamiento pasa de tantos caracteres sin haber escrito texto, se corta como «bucle». 0 = sin tope. */
   pensamientoMaxChars?: number;
+  /** Modelo simple (sin razonamiento): no se manda `reasoning_effort`, que un proveedor como Mistral no conoce. */
+  sinRazonamiento?: boolean;
 }
 
 export interface RespuestaAstra {
@@ -136,11 +138,18 @@ export async function llamarAstra(o: OpcionesLlamada): Promise<RespuestaAstra> {
       method: "POST",
       headers: { Authorization: `Bearer ${o.dest.key}`, "Content-Type": "application/json" },
       signal: control.signal,
-      body: JSON.stringify({ model: o.dest.model, messages: mensajes, temperature: 0.3, max_tokens: o.maxTokens > 0 ? o.maxTokens : undefined, stream: true, reasoning_effort: o.effort }),
+      body: JSON.stringify({ model: o.dest.model, messages: mensajes, temperature: 0.3, max_tokens: o.maxTokens > 0 ? o.maxTokens : undefined, stream: true, ...(o.sinRazonamiento ? (/qwen3/i.test(o.dest.model) ? { chat_template_kwargs: { enable_thinking: false } } : {}) : { reasoning_effort: o.effort }) }),
     });
 
   try {
     let r = await enviar(o.mensajes);
+    // 524/522/523/504: Cloudflare (o el borde) se cansó de esperar la PRIMERA respuesta del servidor local, que seguía leyendo
+    // el pedido. El servidor local suele conservar lo ya leído, así que un reintento llega mucho más rápido. Hasta 2 reintentos.
+    for (let intento = 0; intento < 2 && [504, 522, 523, 524].includes(r.status); intento++) {
+      await r.body?.cancel().catch(() => {});
+      console.log(`[astra] ${r.status} del borde: reintento ${intento + 1}`);
+      r = await enviar(o.mensajes);
+    }
     if (!r.ok && (r.status === 400 || r.status === 422) && o.mensajes.some((m) => m.role === "system")) {
       const detalle = await r.clone().text().catch(() => "");
       if (rolRechazado(r.status, detalle)) {
@@ -152,7 +161,8 @@ export async function llamarAstra(o: OpcionesLlamada): Promise<RespuestaAstra> {
       const detalle = (await r.text().catch(() => "")).slice(0, 200);
       if (r.status === 429) throw new ErrorAstra("Astra limitó los pedidos (429): espere un minuto y vuelva a intentar.", "limite_proveedor", 429);
       if (r.status === 401 || r.status === 403) throw new ErrorAstra(`Astra rechazó la clave (${r.status}): la administración debe revisarla en Pilo Work.`, "clave", 502);
-      throw new ErrorAstra(`Astra respondió ${r.status}${detalle ? `: ${detalle}` : ""}.`, "proveedor", 502);
+      if ([504, 522, 523, 524].includes(r.status)) throw new ErrorAstra(`Astra no alcanzó a responder a tiempo (${r.status}): el servidor local está ocupado o apagado. Revise que esté encendido y sin otra tarea larga, y vuelva a intentar; si es una sección muy larga, compile primero con menos contenido.`, "proveedor", 502);
+      throw new ErrorAstra(`Astra respondió ${r.status}${detalle && !/^\s*<(!doctype|html)/i.test(detalle) ? `: ${detalle}` : ""}.`, "proveedor", 502);
     }
 
     let texto = "";

@@ -419,3 +419,28 @@ export async function llamar(
   }
   return { response: null, error, uso: null };
 }
+
+/* --- Modelo simple (qwen) por el puente: redactar informes sin razonamiento ------------------- */
+
+/** Modelos que razonan y no sirven como «simples» (qwen3 sí: se le apaga el razonamiento). */
+const RAZONADOR_ASTRA = /astra|deepseek-r|qwq|gpt-oss|magistral/i;
+
+/**
+ * El modelo simple para redactar informes: el de «Rápido» de Pilo (p. ej. qwen) que ya sale por el puente, sin Astra,
+ * sin Mistral y sin NVIDIA. Si el rápido no está en el puente pero pw_config.rapido_modelo nombra un modelo,
+ * se pide ese al mismo servidor de Astra. null si no hay ninguno (entonces se usa Astra).
+ */
+export async function destinoSimple(admin: Admin, cfg: Config): Promise<Destino | null> {
+  const propios = (await leerProveedores(admin, cfg)).orden.rapido.filter((d) => d.provider !== "mistral" && d.provider !== "nvidia" && !RAZONADOR_ASTRA.test(d.model));
+  if (propios.length) return propios[0];
+  const modelo = cfg.rapido_modelo.trim();
+  if (!modelo || RAZONADOR_ASTRA.test(modelo)) return null;
+  const [{ data: settings }, { data: secret }] = await Promise.all([
+    admin.from("pilo_ai_settings").select("*").eq("id", 1).maybeSingle(),
+    admin.from("pilo_ai_secret").select("*").eq("id", 1).maybeSingle(),
+  ]);
+  const { base, key } = servidorAstra(cfg, settings, secret);
+  if (!base || !key) return null;
+  const url = endpoint("otro", base, "/chat/completions");
+  return url.startsWith("https://") ? { url, model: modelo, key, provider: "otro" } : null;
+}

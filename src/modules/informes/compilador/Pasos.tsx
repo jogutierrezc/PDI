@@ -426,6 +426,11 @@ export interface PropsRedactar {
   editable: boolean;
   redactar: (def: SeccionDef) => void;
   redactarTodas: () => void;
+  /** Clave de la sección donde Pilo falló, si falló. */
+  falloClave: string | null;
+  /** Armar una sección sin Pilo, con lo que escribieron los equipos. */
+  armarSinPilo: (def: SeccionDef) => void;
+  armarFaltantes: () => void;
   cancelar: () => void;
   cambiarTexto: (clave: string, texto: string) => void;
   onCifra: (clave: string, el: HTMLElement) => void;
@@ -456,9 +461,14 @@ export function PasoRedactar(p: PropsRedactar) {
             Cancelar
           </button>
         ) : (
-          <button type="button" className="cp-btn is-sig" disabled={!p.editable || !p.secciones.length} onClick={p.redactarTodas}>
-            Redactar todas las secciones
-          </button>
+          <>
+            <button type="button" className="cp-btn is-gho" disabled={!p.editable || !p.secciones.some((s) => !p.borradores.some((x) => x.clave === s.clave))} onClick={p.armarFaltantes} title="Arma las secciones sin borrador con lo que escribieron los equipos, sin usar Pilo">
+              Armar sin Pilo las que faltan
+            </button>
+            <button type="button" className="cp-btn is-sig" disabled={!p.editable || !p.secciones.length} onClick={p.redactarTodas}>
+              Redactar todas las secciones
+            </button>
+          </>
         )}
       </div>
 
@@ -490,7 +500,7 @@ export function PasoRedactar(p: PropsRedactar) {
                 <div className="cp-dh">
                   <h3>{def.titulo}</h3>
                   {b && !trabajando && <Pill tono="idle">{b.palabras ?? 0} palabras</Pill>}
-                  {b && !trabajando && <span className="cp-mark">Borrador de Pilo</span>}
+                  {b && !trabajando && <span className="cp-mark">{b.nivel === "manual" ? "Armado sin Pilo" : "Borrador de Pilo"}</span>}
                   {trabajando && <Pill tono="idle" corriendo>Redactando</Pill>}
                 </div>
                 {trabajando ? (
@@ -503,6 +513,19 @@ export function PasoRedactar(p: PropsRedactar) {
                     <button type="button" className="cp-btn is-sig" disabled={!p.editable || p.ocupado} onClick={() => p.redactar(def)}>
                       Redactar «{def.titulo}»
                     </button>
+                    {p.falloClave === def.clave && (
+                      <p className="cp-aviso is-bad" role="alert">
+                        Pilo no pudo con esta sección. Puede intentar de nuevo o armarla ahora sin Pilo y seguir con el informe.{" "}
+                        <button type="button" className="cp-btn is-pri is-sm" disabled={!p.editable || p.ocupado} onClick={() => p.armarSinPilo(def)}>
+                          Armar «{def.titulo}» sin Pilo
+                        </button>
+                      </p>
+                    )}
+                    {p.falloClave !== def.clave && (
+                      <button type="button" className="cp-btn is-gho is-sm" disabled={!p.editable || p.ocupado} onClick={() => p.armarSinPilo(def)}>
+                        Armarla sin Pilo
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <>
@@ -516,7 +539,9 @@ export function PasoRedactar(p: PropsRedactar) {
                     )}
                     <EditorConCifras texto={b.texto} resolver={p.resolver} origen={p.origen} editable={p.editable} onChange={(t) => p.cambiarTexto(def.clave, t)} onCifra={p.onCifra} />
                     <p className="cp-dnote">
-                      Pilo Astra 1.0 · nivel {nivelTxt[b.nivel ?? "compleja"] ?? b.nivel}. Escrita en {b.partes ?? 1} {b.partes === 1 ? "parte" : "partes"}, sin tope fijo de longitud. Cuando importe, esta sección queda editable en Mi informe.{" "}
+                      {b.nivel === "manual"
+                        ? "Armada sin Pilo con lo que escribieron los equipos y las cifras clave. Complétela o edítela; cuando importe, queda editable en Mi informe. "
+                        : `Pilo Astra 1.0 · nivel ${nivelTxt[b.nivel ?? "compleja"] ?? b.nivel}. Escrita en ${b.partes ?? 1} ${b.partes === 1 ? "parte" : "partes"}, sin tope fijo de longitud. Cuando importe, esta sección queda editable en Mi informe. `}
                       <button type="button" className="cp-btn is-gho is-sm" disabled={!p.editable || p.ocupado} onClick={() => p.redactar(def)}>
                         Redactar de nuevo
                       </button>

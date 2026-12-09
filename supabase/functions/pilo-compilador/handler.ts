@@ -27,6 +27,10 @@ export interface ConfigAstra {
   maxTokens: number;
   esperaMs: number;
   limiteHora: number;
+  /** Modelo simple, sin razonamiento (p. ej. qwen por el puente): se usa antes que Astra. */
+  simple?: boolean;
+  /** Cómo se llama el modelo en pantalla y en los mensajes. */
+  etiqueta?: string;
 }
 
 export interface DepsManejador {
@@ -72,10 +76,11 @@ export function crearManejador(d: DepsManejador) {
 
     const cfg = await d.config();
     const dest = cfg.habilitado ? cfg.destino : null;
-    if (!dest) return json({ error: `${ASTRA_ETIQUETA} no está disponible: la administración debe encenderlo y configurarlo en Pilo Work. El compilador solo trabaja con Astra.`, code: "astra_apagado" }, 503);
+    const etiqueta = cfg.etiqueta ?? ASTRA_ETIQUETA;
+    if (!dest) return json({ error: `No hay un modelo disponible para el compilador: la administración debe fijar el modelo «Rápido» (qwen) en Pilo Work, o encender Astra.`, code: "astra_apagado" }, 503);
 
     const lim = await revisarLimite({ usuario, limite: cfg.limiteHora, sal: `${d.sal}|compilador`, golpe: d.golpe });
-    if (!lim.ok) return json({ error: `Llegó al límite de ${ASTRA_ETIQUETA} por esta hora. Vuelva a intentar más tarde.`, code: "astra_limite", retry_after: lim.retry }, 429, { "Retry-After": String(lim.retry) });
+    if (!lim.ok) return json({ error: `Llegó al límite de ${etiqueta} por esta hora. Vuelva a intentar más tarde.`, code: "astra_limite", retry_after: lim.retry }, 429, { "Retry-After": String(lim.retry) });
 
     const enc = new TextEncoder();
     const flujo = new ReadableStream<Uint8Array>({
@@ -101,6 +106,7 @@ export function crearManejador(d: DepsManejador) {
                   dest,
                   mensajes,
                   effort: opciones?.corto ? "low" : ESFUERZO[pedido.nivel],
+                  sinRazonamiento: cfg.simple,
                   maxTokens: cfg.maxTokens,
                   esperaMs: cfg.esperaMs,
                   signal: request.signal,
@@ -114,7 +120,7 @@ export function crearManejador(d: DepsManejador) {
             },
             pedido,
           );
-          cerrar("done", { seccion: pedido.datos.seccion.clave, fase: pedido.fase, ...r, modelo: { id: "astra", label: ASTRA_ETIQUETA } });
+          cerrar("done", { seccion: pedido.datos.seccion.clave, fase: pedido.fase, ...r, modelo: { id: cfg.simple ? "simple" : "astra", label: etiqueta } });
         } catch (e) {
           if (e instanceof ErrorCompilador) cerrar("error", { code: e.code, message: e.message, ...(e.detalle ? { detalle: e.detalle } : {}) });
           else if (e instanceof ErrorAstra) cerrar("error", { code: e.code === "cancelado" || e.code === "tiempo" || e.code === "bucle" ? e.code : "proveedor", message: e.message });

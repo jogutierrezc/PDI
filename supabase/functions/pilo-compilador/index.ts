@@ -2,8 +2,8 @@
    Edge Function · pilo-compilador
 
    «Compilar informe de colaboradores con Pilo»: redacta UNA sección de texto del informe con lo que entregaron
-   los equipos de apoyo, ya organizado en la pantalla (la pantalla manda una sección por llamada). SIEMPRE con
-   Pilo Astra 1.0 y razonamiento; sin Astra responde astra_apagado. Sin tope de tokens: si Astra se corta, sigue.
+   los equipos de apoyo, ya organizado en la pantalla (la pantalla manda una sección por llamada). Con un modelo
+   simple sin razonamiento (qwen por el puente, el «rápido» de Pilo Work); si no hay, con Pilo Astra 1.0; sin ninguno responde astra_apagado. Sin tope de tokens: si Astra se corta, sigue.
    No guarda nada: devuelve el texto y la pantalla lo deja en borrador hasta que quien gestiona lo apruebe.
 
      POST { instancia_id, nivel: rapida|compleja|investigacion, instruccion?, datos }
@@ -17,7 +17,7 @@
    ========================================================================== */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.58.0";
-import { destinoAstra, leerConfig } from "../pilo-work/proveedor.ts";
+import { destinoAstra, destinoSimple, leerConfig } from "../pilo-work/proveedor.ts";
 import { crearManejador } from "./handler.ts";
 
 const ENV = (n: string) => Deno.env.get(n) ?? "";
@@ -45,6 +45,20 @@ Deno.serve(
     },
     config: async () => {
       const pw = await leerConfig(admin);
+      // Primero un modelo SIMPLE, sin razonamiento (qwen por el puente, el «rápido» de Pilo): responde sin quedarse pensando.
+      // Astra, que razona, queda de respaldo si no hay modelo simple configurado.
+      const simple = await destinoSimple(admin, pw);
+      if (simple) {
+        return {
+          habilitado: true,
+          destino: { url: simple.url, model: simple.model, key: simple.key },
+          simple: true,
+          etiqueta: "Pilo",
+          maxTokens: 0,
+          esperaMs: Math.min(TOPE_ESPERA_MS, Math.max(1, pw.astra_espera_s) * 1000),
+          limiteHora: Math.max(pw.astra_limite_hora, 60),
+        };
+      }
       return {
         habilitado: pw.astra_habilitado,
         destino: pw.astra_habilitado ? await destinoAstra(admin, pw) : null,

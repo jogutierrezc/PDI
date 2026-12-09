@@ -70,10 +70,58 @@ export function mensajesUsuarioArchivo(d: DatosSeccion, archivo: string): string
   return `Material del archivo «${archivo}»:\n${JSON.stringify(base)}\n\nEscribe ahora las notas de análisis de este archivo.`;
 }
 
+/** Tope del material que se le manda a Astra por sección (~50 mil tokens). Un pedido de 500 KB tarda más de 100 s solo en leerse. */
+export const PRESUPUESTO_CARACTERES = 180_000;
+
+/**
+ * Lo que de verdad necesita la redacción final. Las hojas de un equipo que ya tiene su ÍNDICE (`analisis`, la lectura
+ * literal de esas mismas hojas) no se repiten; de un indicador solo se listan quienes lo reportaron cuando aporta algo
+ * (varios equipos, conflicto o un nombre distinto). Si aun así pasa del presupuesto, se recorta el índice parejo por archivo.
+ */
+/**
+ * El índice se usa tal cual (es la fuente de verdad). Solo si no cabe, se recorta por prioridad: siempre enteros el
+ * encabezado del archivo, las hojas que van a ESTA sección, las «cifras tal como vienen» y las «celdas sin dato»;
+ * las hojas de otras secciones se acortan parejo (siguen dando contexto para un resumen o unas conclusiones).
+ */
+export function ajustarIndice(indices: { equipo: string; notas: string }[], titulo: string, libre: number): { equipo: string; notas: string }[] {
+  if (indices.reduce((n, a) => n + a.notas.length, 0) <= libre) return indices;
+  const marca = `→ sección «${titulo}»`;
+  const trozos = indices.map((a) => a.notas.split(/(?=^(?:HOJA «|CIFRAS TAL COMO|CELDAS SIN DATO))/m).map((t) => ({ t, ajeno: t.startsWith("HOJA «") && !t.split("\n", 1)[0].includes(marca) })));
+  const fijo = trozos.flat().filter((x) => !x.ajeno).reduce((n, x) => n + x.t.length, 0);
+  const ajenos = trozos.flat().filter((x) => x.ajeno).length;
+  const tope = ajenos ? Math.max(400, Math.floor((libre - fijo) / ajenos) - 80) : 0;
+  const ajustado = indices.map((a, i) => ({
+    ...a,
+    notas: trozos[i].map((x) => (x.ajeno && x.t.length > tope ? `${x.t.slice(0, tope).trimEnd()}\n[… hoja de otra sección, recortada por tamaño]\n` : x.t)).join(""),
+  }));
+  // Último recurso: lo imprescindible por sí solo no cabe; se recorta parejo por archivo.
+  const total = ajustado.reduce((n, a) => n + a.notas.length, 0);
+  if (total <= libre) return ajustado;
+  const porArchivo = Math.max(1_500, Math.floor(libre / ajustado.length));
+  return ajustado.map((a) => (a.notas.length > porArchivo ? { ...a, notas: `${a.notas.slice(0, porArchivo)}\n[… recortado por tamaño: el resto de este archivo no cabe en la lectura]` } : a));
+}
+
+export function materialSeccion(d: DatosSeccion, presupuesto = PRESUPUESTO_CARACTERES) {
+  const indices = d.analisis ?? [];
+  const conIndice = new Set(indices.map((a) => a.equipo));
+  const ind = d.indicadores.map((i) => {
+    const informativo = i.conflicto || i.reporto.length > 1 || i.reporto.some((r) => r.escribio !== i.nombre);
+    return {
+      clave: i.clave, nombre: i.nombre, criterio: i.criterio, unidad: i.unidad, valor: i.valor, meta: i.meta, anterior: i.anterior, fuente_primaria: i.fuentePrimaria,
+      ...(i.conflicto ? { conflicto: true } : {}),
+      ...(informativo ? { reportaron: i.reporto.map((r) => `${r.equipo}: «${r.escribio}» = ${r.valor ?? "sin número"}`) } : {}),
+    };
+  });
+  const hojas = d.hojas.filter((h) => !conIndice.has(h.equipo));
+  const base = { unidad: d.unidad, anio: d.anio, seccion: d.seccion.titulo, equipos: d.equipos, indicadores: ind, hojas, texto_previo: d.textosPrevios };
+  const resto = JSON.stringify(base).length;
+  const libre = Math.max(20_000, presupuesto - resto);
+  const analisis = ajustarIndice(indices, d.seccion.titulo, libre);
+  return { ...base, analisis_por_archivo: analisis };
+}
+
 export function mensajesUsuario(d: DatosSeccion): string {
-  const ind = d.indicadores.map((i) => ({ clave: i.clave, nombre: i.nombre, criterio: i.criterio, unidad: i.unidad, valor: i.valor, meta: i.meta, anterior: i.anterior, fuente_primaria: i.fuentePrimaria, conflicto: i.conflicto, reportaron: i.reporto.map((r) => `${r.equipo}: «${r.escribio}» = ${r.valor ?? "sin número"}`) }));
-  const base = { unidad: d.unidad, anio: d.anio, seccion: d.seccion.titulo, equipos: d.equipos, indicadores: ind, hojas: d.hojas, texto_previo: d.textosPrevios, analisis_por_archivo: d.analisis };
-  return `Datos organizados:\n${JSON.stringify(base)}\n\nEscribe ahora la sección «${d.seccion.titulo}».`;
+  return `Datos organizados:\n${JSON.stringify(materialSeccion(d))}\n\nEscribe ahora la sección «${d.seccion.titulo}».`;
 }
 
 export const mensajeContinuar = (): string => "Continúa exactamente donde quedaste, sin repetir lo ya escrito ni saludar. Mantén las mismas reglas.";

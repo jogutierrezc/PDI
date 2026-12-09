@@ -53,7 +53,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.58.0";
 import { elegirProveedor, leerAjustesIA } from "../pilo-rankingsod/proveedor.ts";
 import { contarPalabras, elegirEjemplos, hashTexto, leerIngesta, MIN_PALABRAS, prepararIngesta, resumenCorpus, tokensAMarcadores, type FilaEjemplo } from "./corpus.ts";
 import * as datos from "./datos.ts";
-import { AltoProveedor, crearIA } from "./ia.ts";
+import { AltoProveedor, crearIA, RAZONA } from "./ia.ts";
+import { destinoSimple, leerConfig } from "../pilo-work/proveedor.ts";
 import { atenderUdrive, esAccionUdrive } from "./udrive.ts";
 import { esPlantillaConocida, seccionDe, seccionesDe } from "./plantillas.ts";
 import {
@@ -154,7 +155,18 @@ Deno.serve(async (request: Request) => {
 
   // El proveedor --------------------------------------------------------------------
   const prov = await datos.leerProveedor(admin);
-  const destino = elegirProveedor(leerAjustesIA(prov.ajustes), prov.settings, prov.secret);
+  // Un modelo que razona (Astra y parecidos) se queda pensando y no termina a tiempo: se redacta con el modelo simple (qwen por el
+  // puente, el «rápido» de Pilo Work). Solo si no hay uno configurado se queda el que esté elegido.
+  const ajustes = leerAjustesIA(prov.ajustes);
+  let destino = elegirProveedor(ajustes, prov.settings, prov.secret);
+  let simple = false;
+  if (RAZONA.test(destino.model) || !destino.ok || destino.proveedor === "mistral") {
+    const alterno = await destinoSimple(admin, await leerConfig(admin));
+    if (alterno) {
+      destino = { ...destino, ok: true, motivo: undefined, eleccion: "pilo", proveedor: alterno.provider, url: alterno.url, model: alterno.model, clave: alterno.key, json: false };
+      simple = true;
+    }
+  }
   const motivo = destino.ok ? null : destino.motivo ?? "La IA de Pilo no está lista.";
   const enUso = { eleccion: destino.eleccion, proveedor: destino.proveedor, modelo: destino.model };
 
@@ -222,7 +234,7 @@ Deno.serve(async (request: Request) => {
 
   // Con IA ----------------------------------------------------------------------------
   if (motivo) return json({ error: motivo, code: "sin_ia", ...enUso }, 503);
-  const ia = crearIA(destino, prov.settings?.system_role === "user" && destino.eleccion === "pilo");
+  const ia = crearIA(destino, prov.settings?.system_role === "user" && destino.eleccion === "pilo", simple);
   const bitacora = (guardados: number, fallidos: number, error: string | null) => datos.bitacora(admin, { inicio: ia.inicio, llamadas: ia.llamadas(), guardados, fallidos, error });
   const alto = async (e: unknown) => {
     if (e instanceof AltoProveedor) {

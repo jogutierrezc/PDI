@@ -47,7 +47,8 @@ async function detalle(r: Response): Promise<string> {
   }
 }
 
-export function crearIA(destino: DestinoIA, plegar: boolean) {
+/** `simple`: modelo sin razonamiento por el puente (qwen): siempre en streaming (el puente corta a ~100 s sin bytes) y sin `reasoning_effort`. */
+export function crearIA(destino: DestinoIA, plegar: boolean, simple = false) {
   const inicio = Date.now();
   let llamadas = 0;
   const hayTiempo = () => Date.now() - inicio < PRESUPUESTO_MS;
@@ -72,7 +73,7 @@ export function crearIA(destino: DestinoIA, plegar: boolean) {
     // Un modelo que razona (p. ej. pilo-astra, local) gasta el tope pensando y deja el contenido vacío (finish=length):
     // a esos no se les pone tope de tokens. Sí se les pide poco razonamiento (no es un límite de tokens): redactar una
     // sección no necesita pensar mucho y así termina dentro del tiempo de la llamada.
-    const razona = RAZONA.test(destino.model);
+    const razona = RAZONA.test(destino.model) && !simple;
     const cuerpo = (doblar: boolean) => ({
       model: destino.model,
       messages: doblar ? foldSystem(mensajes) : mensajes,
@@ -82,12 +83,13 @@ export function crearIA(destino: DestinoIA, plegar: boolean) {
     });
     // Astra (y los modelos que razonan): el mismo camino del compilador (pilo-presentaciones/astra.ts): streaming, espera por
     // silencio (no un tope total), sin tope de tokens y con poco razonamiento. Sin streaming el proxy corta a los ~100 s (524).
-    if (razona) {
+    if (razona || simple) {
       const pedir = (msgs: Mensaje[], effort: "low" | "none") =>
         llamarAstra({
           dest: { url: destino.url, model: destino.model, key: destino.clave },
           mensajes: msgs,
           effort,
+          sinRazonamiento: simple,
           maxTokens: 0,
           esperaMs: SILENCIO_ASTRA_MS,
           techoMs: Math.max(30_000, FIN_MS - (Date.now() - inicio)),

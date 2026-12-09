@@ -14,6 +14,7 @@ import { puedeEditar } from "../estados";
 import { aprobadosParaSeguro } from "./auxiliares";
 import { leerLibro } from "../libro-informe";
 import { indexarArchivo } from "./indice";
+import { borradorSinPilo } from "./local";
 import type { ModoAplicacion } from "../libro-informe";
 import { partesTexto, type Resuelto } from "../tokens";
 import type { AnexoRow, CicloRow, ContenidoSeccion, InstanciaRow, PilarRef, RolInforme, SeccionDef } from "../types";
@@ -111,6 +112,8 @@ export function Compilador(p: Props) {
   const [pensarAbierto, setPensarAbierto] = useState(false);
   const [trabajo, setTrabajo] = useState<{ clave: string; pasos: string[]; partes: number; palabras: number } | null>(null);
   const [errorRed, setErrorRed] = useState("");
+  /** La sección en la que Pilo falló: ahí se ofrece armarla sin Pilo. */
+  const [falloClave, setFalloClave] = useState<string | null>(null);
   const control = useRef<AbortController | null>(null);
   const [aprobadas, setAprobadas] = useState<Record<string, boolean>>({});
   const [modo, setModo] = useState<ModoAplicacion>("agregar");
@@ -260,6 +263,7 @@ export function Compilador(p: Props) {
       const c = new AbortController();
       control.current = c;
       setErrorRed("");
+      setFalloClave(null);
       setTrabajo({ clave: def.clave, pasos: [], partes: 0, palabras: 0 });
       setPensar({ fase: "pensando", pasos: [], pensamiento: "", resumen: `Redactando «${def.titulo}»` });
       setPensarAbierto(true);
@@ -302,7 +306,10 @@ export function Compilador(p: Props) {
         return true;
       } catch (e) {
         const msg = e instanceof ErrorRedaccion ? e.message : "No se pudo redactar la sección.";
-        if (!(e instanceof ErrorRedaccion && e.code === "cancelado")) setErrorRed(msg);
+        if (!(e instanceof ErrorRedaccion && e.code === "cancelado")) {
+          setErrorRed(msg);
+          setFalloClave(def.clave);
+        }
         setPensar((x) => ({ ...x, fase: "error", resumen: msg }));
         setMood("cuidado");
         return false;
@@ -336,6 +343,19 @@ export function Compilador(p: Props) {
     setOcupado(false);
     if (hechas) setAviso(`Borrador listo: ${hechas} ${hechas === 1 ? "sección" : "secciones"}.`);
   };
+  /** Sin Pilo: arma la sección con lo que los equipos escribieron y las cifras clave, para seguir con el informe. */
+  const armarSinPilo = (defs: SeccionDef[]) => {
+    const nuevos = defs.map((def) => {
+      const datos = datosDe(def);
+      const texto = borradorSinPilo(datos);
+      return { clave: def.clave, texto, aprobado: true, editado: true, huella: huellaDatos(datos), palabras: texto.trim() ? texto.trim().split(/\s+/).length : 0, partes: 1, nivel: "manual" };
+    });
+    setEstado((e) => ({ ...e, borradores: [...e.borradores.filter((b) => !nuevos.some((n) => n.clave === b.clave)), ...nuevos] }));
+    setErrorRed("");
+    setFalloClave(null);
+    setAviso(`${nuevos.length === 1 ? "Sección armada" : `${nuevos.length} secciones armadas`} sin Pilo. Revise y edite el texto.`);
+  };
+  const armarFaltantes = () => armarSinPilo(redactables.filter((s) => !estado.borradores.some((b) => b.clave === s.clave)));
   const cancelar = () => control.current?.abort();
   useEffect(() => () => control.current?.abort(), []);
 
@@ -545,7 +565,7 @@ export function Compilador(p: Props) {
           {errorRed && <p className="cp-aviso is-bad" role="alert">{errorRed}</p>}
           {paso === 1 && <PasoRecibir libros={libros} plantillaInforme={p.inst.plantilla} adaptar={estado.adaptar} setAdaptar={(v) => setEstado((e) => ({ ...e, adaptar: v }))} editable={editable} ocupado={leyendo} registro={registro} abrirSelector={() => selector.current?.click()} soltar={(f) => void recibirArchivos(f)} quitar={(id) => quitarLibro.mutate(id)} sinAdaptar={sinAdaptar} />}
           {paso === 2 && <PasoOrganizar grupos={grupos} decisiones={estado.decisiones} cobertura={cob} filtro={filtro} setFiltro={setFiltro} abierto={abierto} alternar={(id) => setAbierto((a) => ({ ...a, [id]: !a[id] }))} elegir={elegir} renombrar={renombrar} resumen={resumen} editable={editable} />}
-          {paso === 3 && <PasoRedactar secciones={redactables} actual={Math.min(actual, Math.max(0, redactables.length - 1))} elegirSeccion={setActual} borradores={estado.borradores} desactualizados={desactualizados} trabajo={trabajo} ocupado={ocupado} origen={origen} setOrigen={setOrigen} resolver={resolver} editable={editable} redactar={(d) => void redactar(d)} redactarTodas={() => void redactarTodas()} cancelar={cancelar} cambiarTexto={cambiarTexto} onCifra={abrirPop} imagen={imagen} filasTotal={filasTotal} />}
+          {paso === 3 && <PasoRedactar secciones={redactables} actual={Math.min(actual, Math.max(0, redactables.length - 1))} elegirSeccion={setActual} borradores={estado.borradores} desactualizados={desactualizados} trabajo={trabajo} ocupado={ocupado} origen={origen} setOrigen={setOrigen} resolver={resolver} editable={editable} redactar={(d) => void redactar(d)} redactarTodas={() => void redactarTodas()} falloClave={falloClave} armarSinPilo={(d) => armarSinPilo([d])} armarFaltantes={armarFaltantes} cancelar={cancelar} cambiarTexto={cambiarTexto} onCifra={abrirPop} imagen={imagen} filasTotal={filasTotal} />}
           {paso === 4 && <PasoAprobar filas={filasAprobar} aprobadas={aprobadas} alternar={(k, v) => setAprobadas((a) => ({ ...a, [k]: v }))} modo={modo} setModo={setModo} resumen={{ filas: simulacion?.filas ?? 0, secciones: (simulacion?.seccionesConDatos ?? 0) + (simulacion?.textosDePilo ? 0 : 0) || Object.keys(simulacion?.contenidos ?? {}).length, textos: simulacion?.textosDePilo ?? 0, avisos: simulacion?.avisos ?? [], bloqueado: simulacion?.bloqueado }} importar={() => void importar()} importando={importando} editable={editable} />}
           <input ref={selector} type="file" multiple hidden accept=".xlsx,.xls,.csv,.zip" onChange={(e) => { void recibirArchivos([...(e.target.files ?? [])]); e.target.value = ""; }} />
         </main>

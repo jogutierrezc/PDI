@@ -228,6 +228,21 @@ export function Visor(p: PropsVisor) {
     [onCambiar, presentacion, i],
   );
 
+  // Descargar en PowerPoint: textos, tablas y gráficas quedan editables.
+  const [exportando, setExportando] = useState(false);
+  const [falloPptx, setFalloPptx] = useState("");
+  const bajarPptx = useCallback(async () => {
+    setExportando(true);
+    setFalloPptx("");
+    try {
+      const { descargarPptx } = await import("./exportarPptx");
+      await descargarPptx(presentacion);
+    } catch (e) {
+      setFalloPptx(`No se pudo crear el PowerPoint: ${e instanceof Error ? e.message : "error desconocido"}.`);
+    }
+    setExportando(false);
+  }, [presentacion]);
+
   // Imprimir / PDF a 16:9: todas las diapositivas en su página, con @page del tamaño del lienzo.
   const imprimir = useCallback(() => setImprimiendo(true), []);
   useEffect(() => {
@@ -341,6 +356,15 @@ export function Visor(p: PropsVisor) {
             <button
               type="button"
               className="pr-btn"
+              onClick={() => void bajarPptx()}
+              disabled={exportando}
+              title="Descargar en PowerPoint (.pptx) para editarla"
+            >
+              {exportando ? "Preparando…" : "Descargar PPTX"}
+            </button>
+            <button
+              type="button"
+              className="pr-btn"
               onClick={imprimir}
               title="Imprimir o guardar como PDF en 16:9"
             >
@@ -364,6 +388,7 @@ export function Visor(p: PropsVisor) {
             </button>
           </header>
           {aviso}
+          {falloPptx && !presentando && <p className="pr-aviso" role="alert">{falloPptx}</p>}
         </div>
       )}
       <div

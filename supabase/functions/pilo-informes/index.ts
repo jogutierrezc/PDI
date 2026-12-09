@@ -58,6 +58,9 @@ import { atenderUdrive, esAccionUdrive } from "./udrive.ts";
 import { esPlantillaConocida, seccionDe, seccionesDe } from "./plantillas.ts";
 import {
   ACCIONES,
+  cifraConValor,
+  cifrasDeIndicadores,
+  esCifraViva,
   cifrasValidas,
   leerTexto,
   mensajesAnalizar,
@@ -311,9 +314,14 @@ Deno.serve(async (request: Request) => {
   try {
     if ((await datos.decisionDeSeccion(admin, inst.id, clave)) === "aprobado") return json({ error: "Planeación ya aprobó esta sección: Pilo no la reescribe.", code: "aprobada" }, 409);
     const [secciones, todasCifras, filasEjemplos] = await Promise.all([datos.leerSecciones(admin, inst.id), datos.leerCifras(admin, inst.id), datos.leerEjemplos(admin, def.tipo)]);
-    const cifras = cifrasValidas(todasCifras);
+    const defsSecciones = seccionesDe(inst.plantilla, estructura, propia);
+    const incluidas = cifrasValidas(todasCifras);
+    // UDES en Cifras no está disponible: las cifras vivas no se citan. Las cifras salen del resto del informe: lo que la unidad
+    // escribió (indicadores de «Resultados por dimensión», datos propios) y lo ya congelado. Una marca sin valor sale rota en la pantalla.
+    const cifras = [...incluidas.filter(cifraConValor), ...cifrasDeIndicadores(secciones, new Map(defsSecciones.map((s) => [s.clave, s.tipo])))];
+    const sinDato = incluidas.filter((c) => !cifraConValor(c) && !esCifraViva(c)).map((c) => c.etiqueta || c.clave);
     const actual = textoDeContenido(secciones.find((s) => s.clave === clave)?.contenido);
-    const titulos = new Map(seccionesDe(inst.plantilla, estructura, propia).map((s) => [s.clave, s.titulo]));
+    const titulos = new Map(defsSecciones.map((s) => [s.clave, s.titulo]));
     const otras = ["resumen", "conclusiones", "presentacion"].includes(def.tipo)
       ? secciones
           .filter((s) => s.clave !== clave)
@@ -328,7 +336,7 @@ Deno.serve(async (request: Request) => {
     const contexto = [instruccion, actual, ...otras.map((o) => o.texto), ...cifras.flatMap((c) => [c.etiqueta, c.justificacion ?? "", c.fuente_nombre ?? ""])].join("\n");
     const reglas = { claves: cifras.map((c) => c.clave), anio: inst.anio, extension: def.extension, ejemplos: ejemplos.map((e) => e.texto), contexto };
     const r = await ia.llamarVerificado(
-      mensajesRedactar({ unidad: inst.unidad, plantilla: inst.plantilla, anio: inst.anio, seccion: { ...def, extension: def.extension }, cifras, ejemplos, instruccion, actual, otras }),
+      mensajesRedactar({ unidad: inst.unidad, plantilla: inst.plantilla, anio: inst.anio, seccion: { ...def, extension: def.extension }, cifras, sinDato, ejemplos, instruccion, actual, otras }),
       1800,
       (crudo) => {
         const l = leerTexto(crudo);

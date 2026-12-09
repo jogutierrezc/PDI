@@ -183,6 +183,60 @@ export function withBreakdownMode(modes: Record<string, BreakdownMode> | undefin
   return cleanBreakdownModes({ ...modes, [id]: mode });
 }
 
+/* =============================================================================
+   Desgloses · qué gráfica muestran.
+
+   Sin elección, el lector ve todas las gráficas posibles y cambia entre ellas
+   (la de entrada es `default_chart`). Con elección (`settings.breakdownViews`,
+   por clave de desglose, sin migración) el desglose abre en la gráfica elegida
+   y, si además se deja fija, no ofrece selector: es la que ven los informes
+   visibles (portal y boletín).
+   ========================================================================== */
+
+export type BreakdownView = "circular" | "barras" | "composicion" | "lineas" | "combinada" | "comparar";
+
+export const BREAKDOWN_VIEWS: BreakdownView[] = ["circular", "barras", "composicion", "lineas", "combinada", "comparar"];
+
+export const BREAKDOWN_VIEW_LABEL: Record<BreakdownView, string> = {
+  circular: "Circular",
+  barras: "Barras",
+  composicion: "Composición",
+  lineas: "Líneas",
+  combinada: "Líneas y barras",
+  comparar: "Barras y línea",
+};
+
+export interface BreakdownViewPref {
+  view: BreakdownView;
+  /** Sin selector: los lectores ven solo esta gráfica. */
+  fixed?: boolean;
+}
+
+export type BreakdownViewPrefs = Record<string, BreakdownViewPref>;
+
+export function breakdownViewOf(prefs: BreakdownViewPrefs | undefined, id: string): BreakdownViewPref | undefined {
+  const pref = prefs?.[id];
+  return pref && BREAKDOWN_VIEWS.includes(pref.view) ? { view: pref.view, ...(pref.fixed ? { fixed: true } : {}) } : undefined;
+}
+
+/** Lo que se guarda: solo desgloses con elección; sin ninguna, nada. */
+export function cleanBreakdownViews(prefs: BreakdownViewPrefs | undefined): BreakdownViewPrefs | undefined {
+  const kept: BreakdownViewPrefs = {};
+  for (const id of Object.keys(prefs ?? {})) {
+    const pref = breakdownViewOf(prefs, id);
+    if (pref) kept[id] = pref;
+  }
+  return Object.keys(kept).length ? kept : undefined;
+}
+
+/** `view` vacío = todas las opciones disponibles (se borra la elección). */
+export function withBreakdownView(prefs: BreakdownViewPrefs | undefined, id: string, view: BreakdownView | "", fixed: boolean): BreakdownViewPrefs | undefined {
+  const next = { ...prefs };
+  if (view) next[id] = { view, ...(fixed ? { fixed: true } : {}) };
+  else delete next[id];
+  return cleanBreakdownViews(next);
+}
+
 /** Un corte del desglose (un año o un periodo) con sus categorías, en orden cronológico. */
 export interface BreakdownCut {
   label: string;

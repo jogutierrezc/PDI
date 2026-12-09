@@ -187,6 +187,8 @@ export async function leerProveedores(admin: Admin, cfg: Config = CONFIG_BASE): 
       const base = provider === "mistral" && principal ? principal.model : TEXT_PRESETS.mistral.model;
       return { url: TEXT_PRESETS.mistral.url, model: looksLikeModel(m) ? m : base, key: mistralKey, provider: "mistral" };
     }
+    // El proveedor propio de Pilo (el que se conectó en su configuración, p. ej. un puente): también se puede elegir por nombre.
+    if (principal && prov && prov === provider) return { ...principal, model: looksLikeModel(m) ? m : principal.model };
     return null;
   };
   const nvidiaAuto = elegido("nvidia", "");
@@ -409,10 +411,11 @@ export async function llamar(
     console.log(`[pilo-work] ia ${d.provider}/${d.model} nivel=${nivel} ${r.response ? "ok" : `falla: ${r.motivo}`} ${r.ms}ms`);
     if (r.response) return { response: r.response, error: "", uso: { proveedor: d.provider, modelo: d.model, nivel, conmutado: i > 0, motivo: i > 0 ? primerMotivo : "", ms: r.ms } };
     if (!primerMotivo) primerMotivo = r.motivo;
-    error = r.status ? `El proveedor respondió ${r.status}.` : r.motivo === "cancelado" ? "Se canceló." : r.motivo === "tardó demasiado" ? "El modelo tardó demasiado en responder." : "No se pudo hablar con el proveedor de IA.";
+    error = r.status === 402 ? "La cuenta del proveedor de IA tiene un pago pendiente (402). Avise a quien administra Pilo." : r.status === 401 || r.status === 403 ? `La clave del proveedor de IA no sirve (${r.status}). Avise a quien administra Pilo.` : r.status ? `El proveedor respondió ${r.status}.` : r.motivo === "cancelado" ? "Se canceló." : r.motivo === "tardó demasiado" ? "El modelo tardó demasiado en responder." : "No se pudo hablar con el proveedor de IA.";
     if (opciones.signal?.aborted) break;
-    // Un 4xx distinto de 404/410/429 es un pedido malo: otro modelo no lo arreglará.
-    if (r.status >= 400 && r.status < 500 && ![404, 410, 429].includes(r.status)) break;
+    // Un 4xx distinto de 401/402/403/404/410/429 es un pedido malo: otro modelo no lo arreglará. Pero 401, 402 y 403
+    // son de la cuenta o la clave de ESE proveedor (pago pendiente, clave vencida): se pasa al siguiente destino.
+    if (r.status >= 400 && r.status < 500 && ![401, 402, 403, 404, 410, 429].includes(r.status)) break;
   }
   return { response: null, error, uso: null };
 }

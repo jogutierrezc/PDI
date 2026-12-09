@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { breakdownViewOf, cleanBreakdownViews, withBreakdownView } from "./kpi-options";
+import { MAX_CATEGORICAL, paletteOf } from "../components/free/chart-tokens";
+
+describe("gráfica elegida por desglose", () => {
+  it("sin elección, todas las opciones", () => {
+    expect(breakdownViewOf(undefined, "a")).toBeUndefined();
+    expect(withBreakdownView(undefined, "a", "", false)).toBeUndefined();
+  });
+  it("guarda la gráfica y si queda fija; vaciarla borra la elección", () => {
+    const fijo = withBreakdownView(undefined, "a", "lineas", true);
+    expect(breakdownViewOf(fijo, "a")).toEqual({ view: "lineas", fixed: true });
+    const abierto = withBreakdownView(fijo, "a", "lineas", false);
+    expect(breakdownViewOf(abierto, "a")).toEqual({ view: "lineas" });
+    expect(withBreakdownView(abierto, "a", "", false)).toBeUndefined();
+  });
+  it("descarta gráficas que no existen", () => {
+    expect(cleanBreakdownViews({ a: { view: "radar" as never } })).toBeUndefined();
+  });
+});
+
+describe("paleta de las gráficas", () => {
+  it("da un color distinto a cada serie, más de seis", () => {
+    const base = ["#2a78d6", "#eb6834", "#1baf7a", "#7a5bd0", "#e87ba4", "#008300"];
+    const cats = paletteOf(base);
+    expect(cats.length).toBe(MAX_CATEGORICAL);
+    expect(cats.slice(0, 6)).toEqual(base);
+    expect(new Set(cats).size).toBe(cats.length);
+    expect(cats.every((c) => /^#[0-9a-f]{6}$/.test(c))).toBe(true);
+  });
+});

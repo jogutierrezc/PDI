@@ -26,7 +26,7 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { cutTable, showsTotal, sumOfParts } from "../data/breakdown-total";
 import { formatVariation, readBreakdown } from "../data/kpi-options";
-import type { BreakdownMode, BreakdownReadItem } from "../data/kpi-options";
+import type { BreakdownMode, BreakdownReadItem, BreakdownViewPref } from "../data/kpi-options";
 import { formatReserved, formatValue, formatWithUnit } from "../data/open-data";
 import { ALL_YEARS, ANNUAL_RULE_LABEL, cutCode, cutCodeLabel, cutLabel, fromCutCode, termLabel, TERMS } from "../data/terms";
 import type { Breakdown, BreakdownItem, Term } from "../data/types";
@@ -48,8 +48,8 @@ interface Cut {
 }
 
 const oneDecimal = new Intl.NumberFormat("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-/** Colores categóricos en orden fijo; desde el séptimo se repiten y la leyenda carga la identidad. */
-const categoryColor = (index: number) => `var(--od-cat-${(index % 6) + 1})`;
+/** Colores categóricos en orden fijo; del séptimo en adelante, los tonos extra de la paleta (--od-cat-7..12) y luego se repiten. */
+const categoryColor = (index: number) => `var(--od-cat-${(index % 12) + 1}, var(--od-cat-${(index % 6) + 1}))`;
 const sameCut = (a: Cut | undefined, b: Cut | undefined) => Boolean(a && b && a.year === b.year && a.term === b.term);
 /** "periodo 2025-2" o "año 2025": el rótulo dice qué clase de corte es. */
 const cutText = (cut: Cut) => `${cut.term ? "periodo" : "año"} ${cutLabel(cut.year, cut.term)}`;
@@ -77,7 +77,9 @@ function VariationList({ items, label }: { items: BreakdownReadItem[]; label: st
   );
 }
 
-export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, csv, mode = "promedio" }: {
+export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, csv, mode = "promedio", pref }: {
+  /** Gráfica elegida en la ficha: abre con ella y, si está fija, no ofrece selector. */
+  pref?: BreakdownViewPref;
   /** Cómo se lee «todo el periodo»; el promedio anual si no se elige otra. */
   mode?: BreakdownMode;
   breakdown: Breakdown;
@@ -139,13 +141,17 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
   const hasPeriods = available.some((y) => hasTerm(y, "A") || hasTerm(y, "B"));
   // La vista de entrada es la que fija la intranet. Composición pide partes de
   // un todo y más de un corte; si no los hay, abre en barras (una tasa) o circular.
-  const [view, setView] = useState<View>(() =>
-    breakdown.defaultChart === "composicion" && partsOfWhole && cuts.length > 1
+  const [view, setViewRaw] = useState<View>(() =>
+    pref ? pref.view : breakdown.defaultChart === "composicion" && partsOfWhole && cuts.length > 1
       ? "composicion"
       : breakdown.unit === "%" || breakdown.defaultChart === "barras"
         ? "barras"
         : "circular",
   );
+  // Con la gráfica fija nada la cambia: ni el selector ni pulsar un corte.
+  const setView = (next: View) => {
+    if (!pref?.fixed) setViewRaw(next);
+  };
   const shownView: View =
     (view === "circular" || view === "composicion") && !partsOfWhole ? "barras" : view === "combinada" && !hasPeriods ? "lineas" : view === "comparar" && labels.length < 2 ? "lineas" : view;
   const series = shownView === "composicion" || shownView === "lineas" || shownView === "combinada" || shownView === "comparar";
@@ -195,7 +201,7 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
       csv={csv}
       className="od-breakdown"
       exportName={`${breakdown.title}-${series ? "serie" : selected ? cutLabel(selected.year, selected.term) : year}`}
-      actions={<ViewSwitch label={`Tipo de gráfica: ${breakdown.title}`} value={shownView} onChange={setView} options={options} />}
+      actions={pref?.fixed ? undefined : <ViewSwitch label={`Tipo de gráfica: ${breakdown.title}`} value={shownView} onChange={setView} options={options} />}
     >
       {(series || yearCuts.length > 1) && (
       <div className="od-breakdown__bar" data-export-ignore>

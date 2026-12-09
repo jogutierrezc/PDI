@@ -11,6 +11,7 @@
    barras su cifra y las tablas su número.
    ========================================================================== */
 
+import { createContext, useContext } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { formatCount, formatValue } from "../datos-abiertos/data/open-data";
 import { SCOPE_LABEL, rankScale, rankSpan, scopeDash, scopeMarkPath, stackLabels } from "../datos-abiertos/data/rankings";
@@ -20,7 +21,7 @@ import { DEPARTMENTS } from "../datos-abiertos/data/colombia-map";
 import { COUNTRIES, WORLD_CAMPUS_POINTS, WORLD_HEIGHT, WORLD_WIDTH } from "../datos-abiertos/data/world-map";
 import { CAMPUS_POINTS, MAP_HEIGHT, MAP_WIDTH } from "../datos-abiertos/data/colombia-map";
 
-export const SERIES_COLORS = ["var(--bol-s1)", "var(--bol-s2)", "var(--bol-s3)", "var(--bol-s4)", "var(--bol-s5)"];
+export const SERIES_COLORS = Array.from({ length: 12 }, (_, i) => `var(--bol-s${i + 1})`);
 
 /** Periodo 1 y periodo 2 apilados en su año: el mismo tono, claro y oscuro. */
 export const TERM_COLORS = ["var(--bol-term-1)", "var(--bol-term-2)"];
@@ -615,6 +616,21 @@ export function RankEvolutionChart({
   );
 }
 
+/**
+ * Ventana de filas: la paginación parte una tabla larga donde se acaba la
+ * página. La hoja trae todas sus filas; cada página dibuja solo las suyas
+ * (`from` incluido, `to` excluido). Sin ventana, la tabla sale entera.
+ */
+export interface RowWindow {
+  from: number;
+  to: number;
+  /** Filas de la tabla entera. */
+  total: number;
+  /** La hoja ya tiene su propio rótulo de continuación (TableContinuation). */
+  captioned: boolean;
+}
+export const RowWindowContext = createContext<RowWindow | null>(null);
+
 export function DataTable({
   head,
   rows,
@@ -630,11 +646,19 @@ export function DataTable({
   caption?: ReactNode;
 }) {
   const columns = head.length;
+  const window = useContext(RowWindowContext);
+  const shownRows = window ? rows.slice(window.from, window.to) : rows;
   // Una celda con letras es texto (nombre, facultad, acuerdo): parte línea y va
   // a la izquierda. Las cifras se quedan en una línea, a la derecha.
   const isText = (cell: ReactNode) => typeof cell === "string" && cell !== "—" && /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(cell);
   const textCols = head.map((_, c) => c > 0 && rows.some((row) => isText(row.cells[c - 1])));
   return (
+    <>
+    {window && window.from > 0 && !window.captioned && (
+      <p className="bol-cont">
+        continuación · filas {window.from + 1} a {window.to} de {window.total}
+      </p>
+    )}
     <div className="bol-table-fit">
     <table className="bol-table" data-density={columns > 11 ? "max" : columns > 7 ? "alta" : undefined} data-rows={rows.length > 10 ? "muchas" : undefined}>
       {caption && <caption>{caption}</caption>}
@@ -648,8 +672,8 @@ export function DataTable({
         </tr>
       </thead>
       <tbody>
-        {rows.map((row, r) => (
-          <tr key={r} data-strong={row.strong || undefined}>
+        {shownRows.map((row, r) => (
+          <tr key={(window?.from ?? 0) + r} data-strong={row.strong || undefined}>
             <th scope="row">{row.label}</th>
             {row.cells.map((cell, c) => (
               <td
@@ -669,6 +693,8 @@ export function DataTable({
       </tbody>
     </table>
     </div>
+    {window && window.to < window.total && !window.captioned && <p className="bol-cont-more">continúa en la página siguiente</p>}
+    </>
   );
 }
 

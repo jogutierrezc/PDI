@@ -190,7 +190,7 @@ export const CHART_TYPES: Record<
     category: "opcional",
     series: "dos",
   },
-  circular: { label: "Circular", hint: "El reparto de un total entre pocas categorías (hasta 6; el resto va a «Otros»).", category: "texto", series: "una" },
+  circular: { label: "Circular", hint: "El reparto de un total entre categorías (se dibujan todas).", category: "texto", series: "una" },
   dona: { label: "Dona", hint: "Como la circular, con el total en el centro.", category: "texto", series: "una" },
   radar: { label: "Radar", hint: "El perfil de varias categorías en las mismas dimensiones (cada cifra es un eje).", category: "texto", series: "varias" },
   lineas: { label: "Líneas", hint: "Cómo cambia una cifra por año (o a lo largo de las categorías, en orden).", category: "opcional", series: "varias" },

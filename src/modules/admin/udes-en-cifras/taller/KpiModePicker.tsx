@@ -11,9 +11,9 @@
 
 import {
   BREAKDOWN_MODES, BREAKDOWN_MODE_HINT, BREAKDOWN_MODE_LABEL, KPI_MODES, KPI_MODE_HINT, KPI_MODE_LABEL,
-  breakdownModeOf, kpiModeOf, withBreakdownMode, withKpiMode,
+  BREAKDOWN_VIEWS, BREAKDOWN_VIEW_LABEL, breakdownModeOf, breakdownViewOf, kpiModeOf, withBreakdownMode, withBreakdownView, withKpiMode,
 } from "../../../datos-abiertos/data/kpi-options";
-import type { BreakdownMode, KpiMode } from "../../../datos-abiertos/data/kpi-options";
+import type { BreakdownMode, BreakdownView, BreakdownViewPrefs, KpiMode } from "../../../datos-abiertos/data/kpi-options";
 
 export interface KpiModePickerProps {
   options: { key: string; label: string }[];
@@ -92,6 +92,60 @@ export function BreakdownModePicker({ options, modes, disabled = false, onChange
         <p className="odt-note">
           Solo cambia el corte «Todos» (portal y boletín); con un año o periodo elegido nada cambia. Un periodo sin reportar no
           cuenta como cero. En la variación, si la cifra inicial de una categoría es cero, se muestra «—».
+        </p>
+      </div>
+    </details>
+  );
+}
+
+export interface BreakdownViewPickerProps {
+  options: { key: string; label: string }[];
+  prefs: BreakdownViewPrefs | undefined;
+  disabled?: boolean;
+  /** Las elecciones nuevas, ya limpias; undefined si todos vuelven a «todas las opciones». */
+  onChange: (prefs: BreakdownViewPrefs | undefined) => void;
+}
+
+/**
+ * Qué gráfica muestra cada desglose: todas las opciones (el lector elige) o una
+ * elegida que puede quedar fija para los informes visibles. `settings.breakdownViews`.
+ */
+export function BreakdownViewPicker({ options, prefs, disabled = false, onChange }: BreakdownViewPickerProps) {
+  if (!options.length) return null;
+  const chosen = options.filter((o) => breakdownViewOf(prefs, o.key)).length;
+  return (
+    <details className="odt-picker">
+      <summary>
+        Qué gráfica muestra cada desglose: {chosen ? `${chosen} con gráfica elegida` : "todas las opciones disponibles"}
+      </summary>
+      <div className="odt-picker__body">
+        {options.map((option) => {
+          const pref = breakdownViewOf(prefs, option.key);
+          const id = `odt-bdview-${option.key}`;
+          return (
+            <div key={option.key} className="odt-field">
+              <label htmlFor={id} className="odt-field__label">{option.label}</label>
+              <select id={id} value={pref?.view ?? ""} disabled={disabled} onChange={(e) => onChange(withBreakdownView(prefs, option.key, e.target.value as BreakdownView | "", pref?.fixed ?? false))}>
+                <option value="">Todas las opciones (el lector elige)</option>
+                {BREAKDOWN_VIEWS.map((v) => (
+                  <option key={v} value={v}>{BREAKDOWN_VIEW_LABEL[v]}</option>
+                ))}
+              </select>
+              {pref && (
+                <label className="odt-field__check">
+                  <input type="checkbox" checked={Boolean(pref.fixed)} disabled={disabled} onChange={(e) => onChange(withBreakdownView(prefs, option.key, pref.view, e.target.checked))} />
+                  <span>Dejarla fija: sin selector en el portal ni en el boletín</span>
+                </label>
+              )}
+              <small className="odt-field__hint">
+                {pref ? (pref.fixed ? "Los informes muestran solo esta gráfica." : "Abre con esta gráfica y el lector puede cambiarla.") : "El lector cambia entre circular, barras, composición, líneas y las combinadas."}
+              </small>
+            </div>
+          );
+        })}
+        <p className="odt-note">
+          Si una gráfica no aplica a los datos (circular o composición sin partes de un todo; líneas y barras sin periodos), se muestra la más cercana.
+          El boletín en PDF dibuja circular y barras como barras, composición apilada y las demás como líneas.
         </p>
       </div>
     </details>

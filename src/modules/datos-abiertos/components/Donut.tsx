@@ -3,8 +3,8 @@
 
    Los sectores se abren en barrido al entrar en pantalla. Al pasar por un
    sector o por su fila de la leyenda, el resto se apaga y el centro dice qué
-   es, cuánto y qué parte del total; un clic lo deja fijo. Más de seis
-   categorías se agrupan en "Otras": un séptimo color no se inventa.
+   es, cuánto y qué parte del total; un clic lo deja fijo. Más de doce
+   categorías se agrupan en "Otras": la paleta tiene doce tonos distintos.
    La leyenda lleva cifra y porcentaje de cada sector, así que el color nunca
    es la única forma de leerla.
    ========================================================================== */
@@ -27,7 +27,7 @@ const RADIUS = 84;
 const STROKE = 30;
 const GAP = 2.5;
 const CIRC = 2 * Math.PI * RADIUS;
-const MAX_SLICES = 6;
+const MAX_SLICES = 12;
 
 export function Donut({ label, items, format, unit }: DonutProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -76,7 +76,7 @@ export function Donut({ label, items, format, unit }: DonutProps) {
                 strokeWidth={STROKE}
                 style={
                   {
-                    stroke: `var(--od-cat-${arc.index + 1})`,
+                    stroke: `var(--od-cat-${(arc.index % 12) + 1})`,
                     "--len": `${visibleLength}px`,
                     "--gap": `${CIRC - visibleLength}px`,
                     "--offset": `${-arc.offset}px`,
@@ -120,7 +120,7 @@ export function Donut({ label, items, format, unit }: DonutProps) {
               onBlur={() => setHover(null)}
               onClick={() => setPinned((p) => (p === arc.index ? null : arc.index))}
             >
-              <i style={{ background: `var(--od-cat-${arc.index + 1})` }} />
+              <i style={{ background: `var(--od-cat-${(arc.index % 12) + 1})` }} />
               <span className="od-donut__label">{arc.label}</span>
               <span className="od-donut__value">
                 {formatValue(arc.value, format)}

@@ -24,7 +24,7 @@ import { Panel, SaveState, StageEmpty } from "../ui";
 import { ImageGrid } from "./ImageGrid";
 import { NotesPanel } from "./NotesPanel";
 import { BLOCK_HELP } from "../block-help";
-import { BreakdownModePicker, KpiModePicker } from "../taller/KpiModePicker";
+import { BreakdownModePicker, BreakdownViewPicker, KpiModePicker } from "../taller/KpiModePicker";
 
 type DraftBlock = Omit<OdReportBlockRow, "id" | "report_id"> & { id?: string; tempId: string };
 
@@ -358,6 +358,16 @@ function DesignEditor({ data, reportId, reportSlug, blocks, canEdit }: { data: S
                       modes={block.settings.breakdownModes}
                       disabled={!canEdit}
                       onChange={(breakdownModes) => patch(block.tempId, { settings: { ...block.settings, breakdownModes } })}
+                    />
+                  )}
+                  {block.kind === "desgloses" && breakdowns.length > 0 && (
+                    <BreakdownViewPicker
+                      options={breakdowns
+                        .filter((b) => (block.ref_id ? b.id === block.ref_id : (block.settings.breakdowns?.length ? block.settings.breakdowns.includes(b.key) : true)))
+                        .map((b) => ({ key: b.key, label: b.title }))}
+                      prefs={block.settings.breakdownViews}
+                      disabled={!canEdit}
+                      onChange={(breakdownViews) => patch(block.tempId, { settings: { ...block.settings, breakdownViews } })}
                     />
                   )}
                   {block.kind === "mapa" && mapOf(block) && (() => {

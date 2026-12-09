@@ -35,7 +35,7 @@ import type { FreeSet, FreeView } from "../datos-abiertos/data/free-sets";
 import { formatValue } from "../datos-abiertos/data/open-data";
 import type { Report } from "../datos-abiertos/data/types";
 import { FreeChart, FreeChartEnv } from "../datos-abiertos/components/free/FreeCharts";
-import type { ChartTokens } from "../datos-abiertos/components/free/chart-tokens";
+import { paletteOf, type ChartTokens } from "../datos-abiertos/components/free/chart-tokens";
 import { ChoroplethMap, DataTable, MapLegend } from "./figures";
 
 /** La paleta del papel: la del portal en claro, fija. */
@@ -47,7 +47,7 @@ const PAPER: ChartTokens = {
   lineStrong: "#b9c5d4",
   surface: "#ffffff",
   font: "Montserrat, Manrope, system-ui, sans-serif",
-  cats: ["#2a78d6", "#eb6834", "#1baf7a", "#7a5bd0", "#e87ba4", "#008300"],
+  cats: paletteOf(["#2a78d6", "#eb6834", "#1baf7a", "#7a5bd0", "#e87ba4", "#008300"]),
   total: "#16243a",
   pos: "#2a63b8",
   posSoft: "#6fa4e8",

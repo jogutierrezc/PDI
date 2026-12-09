@@ -465,7 +465,7 @@ function Bars({ t, animate, set, view, rows }: ChartProps) {
           />
         )}
       </Frame>
-      {allSeries.length > MAX_CATEGORICAL && <Note>Se dibujan las seis primeras cifras; el resto está en la tabla.</Note>}
+      {allSeries.length > MAX_CATEGORICAL && <Note>Se dibujan las {MAX_CATEGORICAL} primeras cifras; el resto está en la tabla.</Note>}
       <SrTable caption={view.title} head={[category.label, ...series.map((s) => s.label)]} rows={totals.map((d) => [d.label, ...series.map((s) => fmt(s, d.values[s.key]))])} />
     </>
   );
@@ -496,7 +496,7 @@ function BarsLine({ t, animate, set, view, rows }: ChartProps) {
   // El eje: los años de la fuente o, sin años, las categorías en su orden.
   const xOf = (row: FreeRow) => (byYear ? (row.year === null ? "" : String(row.year)) : textOf(row.cells[category!.key]));
   const xs = byYear ? freeYears(set).map(String) : Array.from(new Set(rows.map(xOf).filter(Boolean)));
-  // Con años y categorías, cada barra se reparte entre las categorías (seis a lo sumo; el resto, «Otras»).
+  // Con años y categorías, cada barra se reparte entre las categorías (todas las categorías).
   const stacked = byYear && category !== undefined;
   const allParts = stacked ? Array.from(new Set(rows.map((r) => textOf(r.cells[category!.key])).filter(Boolean))) : [];
   const parts = allParts.length > MAX_CATEGORICAL ? [...allParts.slice(0, MAX_CATEGORICAL - 1), "Otras"] : allParts;
@@ -547,7 +547,7 @@ function BarsLine({ t, animate, set, view, rows }: ChartProps) {
         ]}
       />
       {stacked && <Note>Barras: {bar.label.toLowerCase()} repartido por {category!.label.toLowerCase()} (eje izquierdo).</Note>}
-      {allParts.length > MAX_CATEGORICAL && <Note>Se reparten las cinco primeras categorías; las demás van juntas en «Otras».</Note>}
+      {allParts.length > MAX_CATEGORICAL && <Note>Se reparten las {MAX_CATEGORICAL - 1} primeras categorías; las demás van juntas en «Otras».</Note>}
       <Frame>
         {(width) => (
           <Bar
@@ -954,7 +954,7 @@ function BoxChart({ t, animate, set, view, rows }: ChartProps) {
   const data = rows
     .map((r) => ({ group: category ? textOf(r.cells[category.key]) || "Sin grupo" : measure.label, value: numberOf(r.cells[measure.key]) }))
     .filter((d): d is { group: string; value: number } => d.value !== null);
-  const groups = Array.from(new Set(data.map((d) => d.group))).slice(0, 12);
+  const groups = Array.from(new Set(data.map((d) => d.group)));
   if (!data.length) return <Note>La fuente no tiene valores para este diagrama.</Note>;
 
   return (

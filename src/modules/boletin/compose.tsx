@@ -18,10 +18,12 @@
    la hoja muestra 2025-1.
    ========================================================================== */
 
-import type { CSSProperties, ReactNode } from "react";import { reportImageUrl } from "../datos-abiertos/data/images";
+import { useContext } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { reportImageUrl } from "../datos-abiertos/data/images";
 
-import { breakdownModeOf, formatVariation, kpiModeOf, lastReported, pointsUpToCut, readBreakdown, variationOf, VARIATION_REASON_TEXT } from "../datos-abiertos/data/kpi-options";
-import type { BreakdownCut, BreakdownMode, KpiMode, KpiPoint } from "../datos-abiertos/data/kpi-options";
+import { breakdownModeOf, breakdownViewOf, formatVariation, kpiModeOf, lastReported, pointsUpToCut, readBreakdown, variationOf, VARIATION_REASON_TEXT } from "../datos-abiertos/data/kpi-options";
+import type { BreakdownCut, BreakdownMode, BreakdownView, BreakdownViewPref, KpiMode, KpiPoint } from "../datos-abiertos/data/kpi-options";
 import { basisOf, changeBetween, formatCompact, formatCount, formatValue, periodBasisOf, valueOf } from "../datos-abiertos/data/open-data";
 import { changeText, heatmapCompare, signed } from "../datos-abiertos/data/heatmap-compare";
 import { ALL_YEARS, ANNUAL_RULE_LABEL, cutLabel, TERMS } from "../datos-abiertos/data/terms";
@@ -50,7 +52,7 @@ import type {
 import { DEPARTMENTS } from "../datos-abiertos/data/colombia-map";
 import { LeakyPipeline } from "../datos-abiertos/components/LeakyPipeline";
 import { COUNTRIES } from "../datos-abiertos/data/world-map";
-import { ChoroplethMap, DataTable, EvolutionChart, HBars, Legend, MapLegend, RankEvolutionChart, RankTrace, SERIES_COLORS, StackedColumns, SwatchLegend, TERM_COLORS, Trend, figure } from "./figures";
+import { ChoroplethMap, DataTable, EvolutionChart, HBars, Legend, MapLegend, RankEvolutionChart, RankTrace, RowWindowContext, SERIES_COLORS, StackedColumns, SwatchLegend, TERM_COLORS, Trend, figure } from "./figures";
 import type { RankLine } from "./figures";
 import type { Series } from "./figures";
 import type { BulletinSettings, IndicatorShow } from "./model";
@@ -809,9 +811,16 @@ function breakdownModeFor(report: Report, id: string): BreakdownMode {
   return breakdownModeOf(modes, id);
 }
 
+/** La gráfica fijada para un desglose en los ajustes de los bloques de la ficha, si hay. */
+function breakdownViewFor(report: Report, id: string) {
+  const prefs: Record<string, { view: BreakdownView; fixed?: boolean }> = {};
+  for (const block of report.blocks ?? []) Object.assign(prefs, block.settings?.breakdownViews ?? {});
+  return breakdownViewOf(prefs, id);
+}
+
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: BulletinSettings, mode: BreakdownMode = "promedio"): { node: ReactNode; tight: boolean }[] {
+function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: BulletinSettings, mode: BreakdownMode = "promedio", pref?: BreakdownViewPref): { node: ReactNode; tight: boolean }[] {
   const years = breakdownYears(b, catalog);
   if (!years.length) return [];
   const byTerm = breakdownByTerm(b);
@@ -932,7 +941,10 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
 
   // Composición fijada en la intranet: sin periodos, las partes de cada año
   // apiladas a lo largo del periodo en vez de las barras de un solo corte.
-  const composition = !reading && !byTerm && parts && chartable && years.length > 1 && b.defaultChart === "composicion";
+  const wanted = pref?.view ?? b.defaultChart;
+  const composition = !reading && !byTerm && parts && chartable && years.length > 1 && wanted === "composicion";
+  // Líneas (o una de las combinadas, que en papel son líneas): la evolución de cada categoría a lo largo de los años.
+  const evolution = !reading && !byTerm && !composition && chartable && years.length > 1 && (wanted === "lineas" || wanted === "combinada" || wanted === "comparar");
 
   const sheet = (
     <DatasetSheet title={b.title} source={b.source} notes={notes}>
@@ -947,6 +959,19 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
             highlight={key === ALL_YEARS ? undefined : String(key)}
             width={130}
             height={36}
+          />
+          <SwatchLegend labels={labels} />
+        </figure>
+      ) : evolution ? (
+        <figure>
+          <figcaption>Evolución por año · {b.unit}</figcaption>
+          <EvolutionChart
+            years={years}
+            series={lineSeries((label) => years.map((y) => yearValue(label, y)))}
+            format={b.format}
+            highlight={key === ALL_YEARS ? undefined : key}
+            width={130}
+            height={34}
           />
           <SwatchLegend labels={labels} />
         </figure>
@@ -1518,11 +1543,15 @@ function rankingsEvolutionUnit(report: Report, settings: BulletinSettings): Reac
 
 /** Continuación de una tabla larga: sin notas, con el encabezado de la tabla repetido. */
 function TableContinuation({ title, from, to, total, children }: { title: string; from: number; to: number; total: number; children: ReactNode }) {
+  // Si la paginación partió esta tabla, el rótulo cuenta las filas que de verdad lleva la página.
+  const window = useContext(RowWindowContext);
+  const shownFrom = window ? from + window.from : from;
+  const shownTo = window ? Math.min(to, from - 1 + window.to) : to;
   return (
     <article className="bol-sheet bol-sheet--cont">
       <p className="bol-cont">
-        <b>{title}</b> · continuación · filas {from} a {to} de {total}
-        {to < total ? " · continúa" : ""}
+        <b>{title}</b> · continuación · filas {shownFrom} a {shownTo} de {total}
+        {shownTo < total ? " · continúa" : ""}
       </p>
       {children}
     </article>
@@ -2142,7 +2171,7 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
       const nodes: { node: ReactNode; source: string; title: string; tight?: boolean }[] = [];
       if (kind === "desglose") {
         const b = report.breakdowns.find((x) => x.id === key);
-        if (b) breakdownUnit(b, catalog, settings, breakdownModeFor(report, b.id)).forEach(({ node, tight }) => nodes.push({ node, source: b.source, title: b.title, tight }));
+        if (b) breakdownUnit(b, catalog, settings, breakdownModeFor(report, b.id), breakdownViewFor(report, b.id)).forEach(({ node, tight }) => nodes.push({ node, source: b.source, title: b.title, tight }));
       } else if (kind === "mapa") {
         const m = report.maps?.find((x) => x.id === key);
         if (m) nodes.push({ node: mapUnit(m, catalog, settings), source: m.source, title: m.title });

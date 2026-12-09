@@ -7,6 +7,8 @@ import { inferirPlantilla, seccionDe, seccionesDe } from "../../supabase/functio
 import {
   cifrasValidas,
   leerTexto,
+  cifraConValor,
+  cifrasDeIndicadores,
   mensajesRedactar,
   ocultarCifras,
   puedeUsar,
@@ -183,5 +185,28 @@ describe("roles y lectura", () => {
     const l = leerTexto('<think>…</think>```json\n{"texto": "Uno.\\n\\n\\n\\nDos."}\n```');
     expect(l).toEqual({ ok: true, valor: "Uno.\n\nDos." });
     expect(leerTexto("sin json").ok).toBe(false);
+    // Saltos de línea reales dentro de la cadena (JSON inválido) y respuesta cortada a medias: se rescata el texto.
+    const crudo = leerTexto('{"texto": "Primer párrafo.\n\nSegundo párrafo."}');
+    expect(crudo.ok && crudo.valor).toBe("Primer párrafo.\n\nSegundo párrafo.");
+    const cortado = leerTexto('{"texto": "Primer párrafo.\n\nSegundo pár');
+    expect(cortado.ok && cortado.valor).toBe("Primer párrafo.\n\nSegundo pár");
+  });
+});
+
+describe("cifras del resto del informe (sin UDES en Cifras)", () => {
+  it("una cifra viva sin foto no se cita; una propia con valor, sí", () => {
+    expect(cifraConValor({ clave: "matric", etiqueta: "Matrícula", fuente_tipo: "auto", visto: 100 })).toBe(false);
+    expect(cifraConValor({ clave: "matric", etiqueta: "Matrícula", fuente_tipo: "auto", foto_valor: 100 })).toBe(true);
+    expect(cifraConValor({ clave: "x", etiqueta: "X", fuente_tipo: "manual", valor: 5 })).toBe(true);
+    expect(cifraConValor({ clave: "x", etiqueta: "X", fuente_tipo: "manual", valor: null })).toBe(false);
+  });
+  it("los indicadores de Resultados por dimensión se citan con la clave de la pantalla", () => {
+    const secciones = [
+      { clave: "s4", contenido: { indicadores: [{ id: "a1", nombre: "Estudiantes graduados", actual: 120, anterior: 100, meta: 130, fuente: "Registro" }, { id: "a2", nombre: "Sin dato", actual: null }, { id: "a3", nombre: "Una acción", tipo: "accion" }] } },
+      { clave: "s1", contenido: { indicadores: [{ id: "z", nombre: "No es de dimensión", actual: 1 }] } },
+    ];
+    const r = cifrasDeIndicadores(secciones, new Map([["s4", "dim"], ["s1", "narr"]]));
+    expect(r.map((c) => c.clave)).toEqual(["ind_s4_a1"]);
+    expect(r[0]).toMatchObject({ etiqueta: "Estudiantes graduados", valor: 120, anterior: 100, meta: 130, fuente_nombre: "Registro" });
   });
 });

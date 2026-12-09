@@ -244,6 +244,12 @@
   --od-cat-4: #7a5bd0;
   --od-cat-5: #e87ba4;
   --od-cat-6: #008300;
+  --od-cat-7: #12a4b8;
+  --od-cat-8: #d1a31a;
+  --od-cat-9: #b33f62;
+  --od-cat-10: #5b6f86;
+  --od-cat-11: #6aa84f;
+  --od-cat-12: #9c5b2e;
 
   /* Escala azul secuencial (mapa de calor y mapa): claro = poco, oscuro = mucho. */
   --od-seq-0: #eef3fa;
@@ -478,6 +484,12 @@
     --od-cat-4: #9085e9;
     --od-cat-5: #d55181;
     --od-cat-6: #008300;
+    --od-cat-7: #27b6ca;
+    --od-cat-8: #e0b43a;
+    --od-cat-9: #cc5577;
+    --od-cat-10: #8296ad;
+    --od-cat-11: #7fbf66;
+    --od-cat-12: #b87a4c;
     --od-seq-0: #0c1d38;
     --od-seq-1: #10325e;
     --od-seq-2: #184f95;
@@ -641,6 +653,12 @@
   --od-cat-4: #9085e9;
   --od-cat-5: #d55181;
   --od-cat-6: #008300;
+  --od-cat-7: #27b6ca;
+  --od-cat-8: #e0b43a;
+  --od-cat-9: #cc5577;
+  --od-cat-10: #8296ad;
+  --od-cat-11: #7fbf66;
+  --od-cat-12: #b87a4c;
   --od-seq-0: #0c1d38;
   --od-seq-1: #10325e;
   --od-seq-2: #184f95;

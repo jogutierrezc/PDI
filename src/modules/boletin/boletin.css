@@ -24,6 +24,13 @@
   --bol-s3: #0f8a6e;
   --bol-s4: #6b3fa0;
   --bol-s5: #7f6200;
+  --bol-s6: #b33f62;
+  --bol-s7: #12768a;
+  --bol-s8: #5b6f86;
+  --bol-s9: #8a5a2b;
+  --bol-s10: #4f7f2f;
+  --bol-s11: #3b4fb0;
+  --bol-s12: #d17b00;
   /* Periodos 1 y 2 apilados en su año: el tono de la franja, claro y pleno. */
   --bol-term-1: color-mix(in srgb, var(--bol-band) 45%, #ffffff);
   --bol-term-2: var(--bol-band);
@@ -268,6 +275,20 @@
   color: var(--bol-ink-3);
   border-top: 0.25mm solid var(--bol-rule);
   font-size: 2.55mm;
+}
+
+/* El pie es de una sola línea: el texto largo (nombre del capítulo y de la sección) se recorta
+   con puntos suspensivos en vez de partirse y subir sobre el contenido. Las demás columnas no se parten. */
+.bol-footer > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bol-footer > span + span,
+.bol-footer > a {
+  white-space: nowrap;
 }
 
 .bol-footer a {
@@ -1123,6 +1144,14 @@
 .bol-cont {
   color: var(--bol-ink-3);
   font-size: 2.4mm;
+}
+
+.bol-cont-more {
+  margin-top: 1.2mm;
+  color: var(--bol-ink-3);
+  font-size: 2.4mm;
+  font-style: italic;
+  text-align: right;
 }
 
 .bol-cont b {

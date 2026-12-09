@@ -37,7 +37,9 @@ import { ALL_YEARS, cutLabel } from "../datos-abiertos/data/terms";
 import type { OpenDataCatalog, Report } from "../datos-abiertos/data/types";
 import { compose } from "./compose";
 import type { Unit } from "./compose";
-import { fitTables } from "./figures";
+import { RowWindowContext, fitTables } from "./figures";
+import { MIN_REST, MIN_ROWS, paginate } from "./paginate";
+import type { PageEntry, Split } from "./paginate";
 import { DEFAULT_IMAGES } from "./model";
 import type { BulletinSettings } from "./model";
 import { loadBulletinFont } from "./fonts";
@@ -68,8 +70,8 @@ const TIGHT_GAP = 2;
  * que sí quepa (mirando las próximas LOOKAHEAD). El contenido se ordena por
  * página, así que el índice sigue la lectura real.
  */
-const FILL_MIN = 30;
-const LOOKAHEAD = 6;
+const FILL_MIN = 22;
+const LOOKAHEAD = 10;
 
 function paragraphs(text: string) {
   return text
@@ -107,7 +109,7 @@ export function BulletinDocument({ catalog, settings, report, fitWidth, onReady 
    */
   const [layout, setLayout] = useState<{
     signature: string;
-    pages: { i: number; compact: boolean; zoom?: number }[][];
+    pages: PageEntry[][];
     tocPages: number[][];
     tocDense: boolean;
   } | null>(null);
@@ -155,68 +157,36 @@ export function BulletinDocument({ catalog, settings, report, fitWidth, onReady 
       const node = measure.current!.querySelector<HTMLElement>(`:scope > [data-unit="${i}"][data-variant="${variant}"]`);
       return node ? node.getBoundingClientRect().height / MM : null;
     };
-    const next: { i: number; compact: boolean; zoom?: number }[][] = [];
-    let current: { i: number; compact: boolean; zoom?: number }[] = [];
-    let used = 0;
-    const queue = units.map((_, i) => i);
-    // Lo que entra en el hueco: la hoja completa o su compacta, si alguna cabe.
-    const fitIn = (i: number, room: number) => {
-      const full = heightOf(i, "full") ?? 0;
-      if (full <= room) return { h: full, compact: false };
-      const small = heightOf(i, "compact");
-      return small !== null && small <= room ? { h: small, compact: true } : null;
-    };
-    // Una hoja se puede adelantar si es del mismo capítulo y sección, no abre
-    // página, no es continuación y no arrastra continuaciones propias.
-    const movable = (from: number, j: number) => {
-      const a = units[from];
-      const b = units[j];
-      return b.report === a.report && b.section === a.section && !b.breakBefore && !b.tight && !units[j + 1]?.tight;
-    };
-    while (queue.length) {
-      const i = queue[0];
-      const unit = units[i];
-      const gap = current.length ? (unit.tight ? TIGHT_GAP : GAP) : 0;
-      const room = BODY_H - used - gap;
-      const here = current.length && !unit.breakBefore ? fitIn(i, room) : null;
-      if (current.length && !unit.breakBefore && !here && room >= FILL_MIN && !unit.tight) {
-        // Hueco grande: se busca más adelante una hoja que lo llene.
-        let filled = false;
-        for (let k = 1; k < Math.min(queue.length, LOOKAHEAD + 1); k += 1) {
-          const j = queue[k];
-          if (units[j].breakBefore) break;
-          if (!movable(i, j)) continue;
-          const fit = fitIn(j, BODY_H - used - GAP);
-          if (!fit) continue;
-          used += GAP + fit.h;
-          current.push({ i: j, compact: fit.compact });
-          queue.splice(k, 1);
-          filled = true;
-          break;
+    const splits = new Map<number, Split | null>();
+    const next = paginate({
+      units,
+      heightOf,
+      splitOf,
+      bodyH: BODY_H,
+      gap: GAP,
+      tightGap: TIGHT_GAP,
+      fillMin: FILL_MIN,
+      lookahead: LOOKAHEAD,
+    });
+    function splitOf(i: number): Split | null {
+      if (splits.has(i)) return splits.get(i)!;
+      let found: Split | null = null;
+      const node = measure.current!.querySelector<HTMLElement>(`:scope > [data-unit="${i}"][data-variant="full"]`);
+      if (units[i].tight && node && node.querySelectorAll(".bol-table-fit").length === 1 && node.querySelector(".bol-sheet--cont")) {
+        const rows = Array.from(node.querySelectorAll<HTMLElement>("tbody tr"));
+        if (rows.length >= MIN_ROWS + MIN_REST) {
+          const box = node.getBoundingClientRect();
+          const rects = rows.map((row) => row.getBoundingClientRect());
+          found = {
+            tops: rects.map((r) => (r.top - box.top) / MM),
+            bottoms: rects.map((r) => (r.bottom - box.top) / MM),
+            pad: (box.bottom - rects[rects.length - 1].bottom) / MM,
+          };
         }
-        if (filled) continue;
       }
-      const full = heightOf(i, "full") ?? 0;
-      const compact = Boolean(here?.compact);
-      const h = here ? here.h : full;
-      // Una apertura de sección no queda sola al pie: si tras ella no cabe su
-      // primera hoja (ni en compacta), la sección pasa a la página siguiente.
-      const orphan =
-        unit.kind === "seccion" && here && queue.length > 1 && !fitIn(queue[1], BODY_H - used - gap - here.h - GAP);
-      if (current.length && (unit.breakBefore || !here || orphan)) {
-        next.push(current);
-        current = [];
-        used = 0;
-      }
-      // Una hoja sola más alta que la página no se deja pisar el pie: se reduce
-      // en proporción hasta caber (la tipografía se achica, nada se corta).
-      // Deja 4 mm de aire sobre el pie: al ras se lee como si lo pisara.
-      const zoom = h > BODY_H ? (BODY_H - 4) / h : undefined;
-      used += (current.length ? gap : 0) + (zoom ? BODY_H : h);
-      current.push({ i, compact, zoom });
-      queue.shift();
+      splits.set(i, found);
+      return found;
     }
-    if (current.length) next.push(current);
 
     // Contenido: bajo la presentación caben las filas que deje libres; el resto
     // sigue en páginas con su propio encabezado.
@@ -278,12 +248,14 @@ export function BulletinDocument({ catalog, settings, report, fitWidth, onReady 
   // Página de cada unidad: portada, presentación y contenido van antes.
   const unitPage = new Map<number, number>();
   pages?.forEach((list, index) => {
-    for (const { i } of list) unitPage.set(i, index + firstSheetPage);
+    for (const { i } of list) if (!unitPage.has(i)) unitPage.set(i, index + firstSheetPage);
   });
   // Orden de lectura real: si una hoja entró antes para llenar un hueco, el
   // contenido la lista en su lugar, y los números de página siguen subiendo.
   const readOrder = new Map<number, number>();
-  pages?.flat().forEach(({ i }, position) => readOrder.set(i, position));
+  pages?.flat().forEach(({ i }, position) => {
+    if (!readOrder.has(i)) readOrder.set(i, position);
+  });
   const tocShown = [...toc];
   for (let start = 0; start < tocShown.length; ) {
     let end = start;
@@ -458,15 +430,21 @@ export function BulletinDocument({ catalog, settings, report, fitWidth, onReady 
                 tint={settings.headerTint}
                 cut={cut}
               >
-                {list.map(({ i, compact, zoom }) => (
+                {list.map(({ i, compact, zoom, rows }) => (
                   <div
-                    key={units[i].key}
-                    id={anchorOf(units[i], i)}
+                    key={`${units[i].key}${rows ? `-${rows[0]}` : ""}`}
+                    id={rows && rows[0] > 0 ? undefined : anchorOf(units[i], i)}
                     className="bol-unit"
                     data-tight={units[i].tight || undefined}
                     style={zoom ? ({ zoom } as CSSProperties) : undefined}
                   >
-                    {compact ? units[i].compact : units[i].node}
+                    {rows ? (
+                      <RowWindowContext.Provider value={{ from: rows[0], to: rows[1], total: rows[2], captioned: true }}>{units[i].node}</RowWindowContext.Provider>
+                    ) : compact ? (
+                      units[i].compact
+                    ) : (
+                      units[i].node
+                    )}
                   </div>
                 ))}
               </ContentPage>
@@ -584,7 +562,7 @@ function ContentPage({
         </nav>
       )}
       <footer className="bol-footer">
-        <span>
+        <span title={`${texts.footer}${chapter ? ` · ${chapter}` : ""}`}>
           {texts.footer}
           {chapter ? ` · ${chapter}` : ""}
         </span>

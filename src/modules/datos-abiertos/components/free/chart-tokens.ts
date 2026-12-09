@@ -6,8 +6,9 @@
    a leer cuando cambia el tema (atributo data-theme o preferencia del sistema).
    Así las gráficas usan exactamente la paleta del portal en los dos temas.
 
-   Categorías en el orden fijo de --od-cat-1..6, nunca en ciclo: con más de seis
-   series o categorías, lo que sobra va a «Otros» o no se dibuja y se dice.
+   Categorías en el orden fijo de --od-cat-1..6 y, desde la séptima, doce tonos más
+   y luego tonos generados con separación constante de matiz: una gráfica dibuja
+   todas sus series (hasta 48), sin dejar fuera las que pasan de seis.
    ========================================================================== */
 
 import { useEffect, useState } from "react";
@@ -38,6 +39,8 @@ export interface ChartTokens {
   negSoftInk: string;
 }
 
+const BASE_CATS = ["#2a78d6", "#eb6834", "#1baf7a", "#7a5bd0", "#e87ba4", "#008300"];
+
 /** Valores del tema claro, por si el documento no los resuelve (pruebas, impresión). */
 const FALLBACK: ChartTokens = {
   ink: "#0d1c31",
@@ -47,7 +50,7 @@ const FALLBACK: ChartTokens = {
   lineStrong: "rgba(13, 40, 84, 0.2)",
   surface: "#ffffff",
   font: "Open Sans, ui-sans-serif, system-ui, sans-serif",
-  cats: ["#2a78d6", "#eb6834", "#1baf7a", "#7a5bd0", "#e87ba4", "#008300"],
+  cats: [],
   total: "#0d1c31",
   pos: "#2a63b8",
   posSoft: "#6fa4e8",
@@ -60,7 +63,30 @@ const FALLBACK: ChartTokens = {
   negSoftInk: "#0d1c31",
 };
 
-export const MAX_CATEGORICAL = 6;
+/** Series o categorías que una gráfica dibuja con color propio. */
+export const MAX_CATEGORICAL = 48;
+
+/** Tonos 7 a 12: legibles sobre claro y sobre oscuro y distintos de los seis primeros. */
+const EXTRA = ["#12a4b8", "#d1a31a", "#b33f62", "#5b6f86", "#6aa84f", "#9c5b2e"];
+
+function hsl(h: number, s: number, l: number): string {
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const c = l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(255 * c).toString(16).padStart(2, "0");
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+/** Los seis colores del tema seguidos de los demás, hasta MAX_CATEGORICAL. Los generados alternan claridad. */
+export function paletteOf(base: string[]): string[] {
+  const out = [...base.slice(0, 6), ...EXTRA];
+  for (let i = out.length; i < MAX_CATEGORICAL; i++) out.push(hsl((i * 137.508) % 360, 58, i % 2 ? 42 : 56));
+  return out;
+}
+
+FALLBACK.cats = paletteOf(BASE_CATS);
 
 function read(): ChartTokens {
   if (typeof window === "undefined") return FALLBACK;
@@ -74,7 +100,7 @@ function read(): ChartTokens {
     lineStrong: v("--line-strong", FALLBACK.lineStrong),
     surface: v("--od-surface", FALLBACK.surface),
     font: v("--font-sans", FALLBACK.font),
-    cats: FALLBACK.cats.map((fallback, i) => v(`--od-cat-${i + 1}`, fallback)),
+    cats: paletteOf(BASE_CATS.map((fallback, i) => v(`--od-cat-${i + 1}`, fallback))),
     total: v("--od-series-total", FALLBACK.total),
     pos: v("--od-div-pos-2", FALLBACK.pos),
     posSoft: v("--od-div-pos-1", FALLBACK.posSoft),

@@ -139,6 +139,46 @@ export function tendencia(c: CifraInforme): string[] {
 /** Solo las cifras incluidas son claves válidas. */
 export const cifrasValidas = (cifras: CifraInforme[]) => cifras.filter((c) => c.incluida !== false && c.clave);
 
+/** Las conectadas a UDES en Cifras o al PDI (y los aportes) se leen en vivo; UDES en Cifras no está disponible por ahora. */
+export const esCifraViva = (c: CifraInforme): boolean => ["auto", "pdi", "aportes"].includes(String(c.fuente_tipo ?? "auto"));
+
+/**
+ * ¿La pantalla puede resolver su marca? Solo con un valor que no dependa de una lectura en vivo: la foto del envío o
+ * el valor que la unidad escribió (excel, manual, url). Una cifra viva sin foto no cuenta: su lectura no está disponible.
+ */
+export const cifraConValor = (c: CifraInforme): boolean => num(c.foto_valor) != null || (!esCifraViva(c) && num(c.valor) != null);
+
+/**
+ * Los indicadores que la unidad escribió a mano en «Resultados por dimensión» (contenido.indicadores de las secciones
+ * de tipo «dim»), como cifras citables con la misma clave que usa la pantalla: `ind_<sección>_<id>`.
+ */
+export function cifrasDeIndicadores(secciones: { clave: string; contenido: unknown }[], tipos: Map<string, string>): CifraInforme[] {
+  const out: CifraInforme[] = [];
+  for (const sec of secciones) {
+    if (tipos.get(sec.clave) !== "dim") continue;
+    const lista = (sec.contenido as { indicadores?: unknown } | null)?.indicadores;
+    if (!Array.isArray(lista)) continue;
+    for (const i of lista as Record<string, unknown>[]) {
+      if (!i || i.tipo === "accion" || typeof i.id !== "string") continue;
+      const nombre = String(i.nombre ?? "").trim();
+      if (!nombre || num(i.actual) == null) continue;
+      out.push({
+        clave: `ind_${sec.clave}_${i.id}`,
+        etiqueta: nombre,
+        fuente_tipo: "manual",
+        fuente_nombre: String(i.fuente ?? ""),
+        valor: num(i.actual),
+        anterior: num(i.anterior),
+        meta: num(i.meta),
+        incluida: true,
+        justificacion: String(i.nota ?? ""),
+        pilar: typeof i.pilar === "string" && i.pilar ? i.pilar : null,
+      });
+    }
+  }
+  return out;
+}
+
 export function lineaCifra(c: CifraInforme): string {
   const partes = [`[[${c.clave}]] — ${ocultarCifras(c.etiqueta || c.clave)}`];
   if (c.fuente_nombre || c.fuente_tipo) partes.push(`fuente: ${ocultarCifras(String(c.fuente_nombre || c.fuente_tipo))}`);
@@ -299,6 +339,8 @@ export interface PedidoRedaccion {
   instruccion?: string;
   actual?: string;
   otras?: { titulo: string; texto: string }[];
+  /** Etiquetas de las cifras incluidas que todavía no tienen valor. */
+  sinDato?: string[];
 }
 
 export function mensajesRedactar(p: PedidoRedaccion): Mensaje[] {
@@ -316,8 +358,9 @@ export function mensajesRedactar(p: PedidoRedaccion): Mensaje[] {
   const partes = [
     `Unidad: ${p.unidad} (plantilla ${p.plantilla}, informe ${p.anio}).`,
     `Sección: ${p.seccion.titulo}.`,
-    p.cifras.length ? `Cifras de este informe (usa solo estos tokens):\n${p.cifras.map(lineaCifra).join("\n")}` : "Este informe aún no tiene cifras incluidas: no escribas ninguna cifra.",
+    p.cifras.length ? `Cifras de este informe (usa solo estos tokens):\n${p.cifras.map(lineaCifra).join("\n")}` : "Este informe aún no tiene cifras con dato: no escribas ninguna cifra.",
   ];
+  if (p.sinDato?.length) partes.push(`Cifras que la unidad aún no tiene con dato (NO uses su token; si la sección las necesita, deja el marcador exacto «${MARCADOR}» con lo que falta): ${p.sinDato.map((e) => ocultarCifras(e)).join("; ")}.`);
   if (p.actual?.trim()) partes.push(`Lo que la unidad ya escribió en esta sección (respeta sus hechos):\n«${ocultarCifras(p.actual).slice(0, 3000)}»`);
   if (p.otras?.length) partes.push(`Lo que la unidad escribió en otras secciones (para no contradecirla):\n${p.otras.map((o) => `· ${o.titulo}: ${ocultarCifras(o.texto).slice(0, 900)}`).join("\n").slice(0, 4000)}`);
   if (p.ejemplos.length) partes.push(`Ejemplos de tono (de otros informes; no copies):\n${p.ejemplos.map((e, i) => `Ejemplo ${i + 1}${e.unidad_nombre ? ` (${e.unidad_nombre})` : ""}:\n${e.texto.slice(0, 1500)}`).join("\n\n")}`);
@@ -402,11 +445,34 @@ export function mensajesAnalizar(p: PedidoAnalisis): Mensaje[] {
   ];
 }
 
+/**
+ * Rescata el texto cuando el modelo no devolvió un JSON válido: saltos de línea reales dentro de la cadena o cortado a
+ * medias (modelos «compatibles» que no respetan el formato). Las reglas de verificación se
+ * aplican igual después, así que aceptar más formas de entrega no deja pasar nada que no cumpla.
+ */
+function rescatarTexto(crudo: string): string | null {
+  const limpio = String(crudo ?? "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/```(?:json)?/gi, "")
+    .trim();
+  const m = limpio.match(/"texto"\s*:\s*"([\s\S]*)$/);
+  if (m) {
+    const cuerpo = m[1].replace(/"\s*}?\s*$/, "");
+    return cuerpo.replace(/\\n/g, "\n").replace(/\\t/g, " ").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  }
+  return null;
+}
+
 /** El texto del JSON del modelo, limpio. */
 export function leerTexto(crudo: string): Lectura<string> {
   const j = extraerJson(crudo);
-  if (!j.ok) return j;
-  const t = j.valor.texto;
+  let t: unknown;
+  if (j.ok) {
+    t = j.valor.texto;
+  } else {
+    t = rescatarTexto(crudo);
+    if (t == null) return j;
+  }
   if (typeof t !== "string" || !t.trim()) return { ok: false, error: "El JSON no trae «texto»." };
   return {
     ok: true,

@@ -205,6 +205,17 @@ function DesignEditor({ data, reportId, reportSlug, blocks, canEdit }: { data: S
           </>
         }
       >
+        {draft.some((b) => b.kind === "desgloses") && (
+          <label className="odt-field__check oda-global-check">
+            <input
+              type="checkbox"
+              checked={draft.filter((b) => b.kind === "desgloses").every((b) => b.settings.hideAnnual)}
+              disabled={!canEdit}
+              onChange={(e) => setDraft(draft.map((b) => (b.kind === "desgloses" ? { ...b, settings: { ...b.settings, hideAnnual: e.target.checked || undefined } } : b)))}
+            />
+            <span><strong>Ocultar la cifra del año en todos los desgloses por periodo de este informe.</strong> Las cifras capturadas no se borran; solo se muestran los periodos 1 y 2.</span>
+          </label>
+        )}
         <ol className="oda-blocks">
           {draft.map((block, index) => (
             <li
@@ -362,6 +373,12 @@ function DesignEditor({ data, reportId, reportSlug, blocks, canEdit }: { data: S
                     />
                   )}
                   {block.kind === "desgloses" && breakdowns.length > 0 && (
+                    <label className="odt-field__check">
+                      <input type="checkbox" checked={Boolean(block.settings.hideAnnual)} disabled={!canEdit} onChange={(e) => patch(block.tempId, { settings: { ...block.settings, hideAnnual: e.target.checked || undefined } })} />
+                      <span>Ocultar la cifra del año en los desgloses por periodo (solo los periodos 1 y 2)</span>
+                    </label>
+                  )}
+                  {block.kind === "desgloses" && breakdowns.length > 0 && (
                     <BreakdownViewPicker
                       options={breakdowns
                         .filter((b) => (block.ref_id ? b.id === block.ref_id : (block.settings.breakdowns?.length ? block.settings.breakdowns.includes(b.key) : true)))
@@ -373,6 +390,12 @@ function DesignEditor({ data, reportId, reportSlug, blocks, canEdit }: { data: S
                       disabled={!canEdit}
                       onChange={(breakdownViews) => patch(block.tempId, { settings: { ...block.settings, breakdownViews } })}
                     />
+                  )}
+                  {block.kind === "mapa_calor" && (
+                    <label className="odt-field__check">
+                      <input type="checkbox" checked={!block.settings.hideCompare} disabled={!canEdit} onChange={(e) => patch(block.tempId, { settings: { ...block.settings, hideCompare: e.target.checked ? undefined : true } })} />
+                      <span>Mostrar la comparativa (primera frente a última columna), en la ficha y en el boletín</span>
+                    </label>
                   )}
                   {block.kind === "mapa" && mapOf(block) && (() => {
                     const own = mapOf(block)!;

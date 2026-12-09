@@ -464,7 +464,7 @@ function ReportContent({ data, report, year, term, campus, setYear, setTerm, set
             source={heatmap.source}
             csv={csvById(`mapa_calor:${heatmap.id}`)}
           >
-            <Heatmap data={heatmap} />
+            <Heatmap data={heatmap} noCompare={block.settings.hideCompare} />
           </ChartFrame>,
         );
       }
@@ -481,13 +481,13 @@ function ReportContent({ data, report, year, term, campus, setYear, setTerm, set
           return (
             <div className="od-point__block od-breakdowns" key={key}>
               {only.map((breakdown) => (
-                <BreakdownChart key={breakdown.id} breakdown={breakdown} year={year} term={term} years={data.years} setYear={setYear} setCut={setCut} csv={csvById(`desglose:${breakdown.id}`)} mode={breakdownModeOf(block.settings.breakdownModes, breakdown.id)} pref={breakdownViewOf(block.settings.breakdownViews, breakdown.id)} />
+                <BreakdownChart key={breakdown.id} breakdown={breakdown} year={year} term={term} years={data.years} setYear={setYear} setCut={setCut} csv={csvById(`desglose:${breakdown.id}`)} mode={breakdownModeOf(block.settings.breakdownModes, breakdown.id)} pref={breakdownViewOf(block.settings.breakdownViews, breakdown.id)} hideAnnual={block.settings.hideAnnual} />
               ))}
             </div>
           );
         }
         return (
-          <Breakdowns key={key} anchor={block.settings.slot ? `od-desgloses-${block.settings.slot}` : "od-desgloses"} breakdowns={only} year={year} campus={campus} setYear={setYear} setCut={setCut} title={block.settings.title} term={term} years={data.years} csvOf={(id) => csvById(`desglose:${id}`)} modes={block.settings.breakdownModes} views={block.settings.breakdownViews} />
+          <Breakdowns key={key} anchor={block.settings.slot ? `od-desgloses-${block.settings.slot}` : "od-desgloses"} breakdowns={only} year={year} campus={campus} setYear={setYear} setCut={setCut} title={block.settings.title} term={term} years={data.years} csvOf={(id) => csvById(`desglose:${id}`)} modes={block.settings.breakdownModes} views={block.settings.breakdownViews} hideAnnual={block.settings.hideAnnual} />
         );
       }
       case "tabla_dinamica":
@@ -1103,6 +1103,7 @@ function Breakdowns({
   csvOf,
   modes,
   views,
+  hideAnnual,
 }: {
   /** Id del título: puede haber un bloque de desgloses por sección. */
   anchor: string;
@@ -1119,6 +1120,7 @@ function Breakdowns({
   /** Cómo se lee «todo el periodo» en cada desglose, por clave. */
   modes?: Record<string, BreakdownMode>;
   views?: BreakdownViewPrefs;
+  hideAnnual?: boolean;
 }) {
 
   return (
@@ -1133,7 +1135,7 @@ function Breakdowns({
         </header>
 
         <div className="od-breakdowns">
-          {breakdowns.map((breakdown) => <BreakdownChart key={breakdown.id} breakdown={breakdown} year={year} term={term} years={years} setYear={setYear} setCut={setCut} csv={csvOf(breakdown.id)} mode={breakdownModeOf(modes, breakdown.id)} pref={breakdownViewOf(views, breakdown.id)} />)}
+          {breakdowns.map((breakdown) => <BreakdownChart key={breakdown.id} breakdown={breakdown} year={year} term={term} years={years} setYear={setYear} setCut={setCut} csv={csvOf(breakdown.id)} mode={breakdownModeOf(modes, breakdown.id)} pref={breakdownViewOf(views, breakdown.id)} hideAnnual={hideAnnual} />)}
         </div>
       </div>
     </section>

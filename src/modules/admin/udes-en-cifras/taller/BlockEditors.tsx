@@ -139,6 +139,10 @@ export function BlockEditor({ block, shown, station, viewReport, mode, onSetting
               disabled={!canEdit}
               onChange={(breakdownModes) => set({ breakdownModes })}
             />
+            <label className="odt-field__check">
+              <input type="checkbox" checked={Boolean(block.settings.hideAnnual)} disabled={!canEdit} onChange={(e) => set({ hideAnnual: e.target.checked || undefined })} />
+              <span>Ocultar la cifra del año en los desgloses por periodo (solo los periodos 1 y 2)</span>
+            </label>
             <BreakdownViewPicker
               options={all.filter((b) => (block.ref_id ? b.id === block.ref_id : shown ? picks.breakdowns(shown).includes(b.key) : false)).map((b) => ({ key: b.key, label: b.title, categories: categoriesOfRow(report?.breakdowns, b.id) }))}
               prefs={block.settings.breakdownViews}
@@ -167,6 +171,10 @@ export function BlockEditor({ block, shown, station, viewReport, mode, onSetting
           {(item) => (
             <div className="odt-editor odt-editor--mounted">
               {title}
+              <label className="odt-field__check">
+                <input type="checkbox" checked={!block.settings.hideCompare} disabled={!canEdit} onChange={(e) => set({ hideCompare: e.target.checked ? undefined : true })} />
+                <span>Mostrar la comparativa (primera frente a última columna), en la ficha y en el boletín</span>
+              </label>
               <HeatmapCapture {...station} only={item.id} />
               <Definition station={station} kind="calor" id={item.id} label="Definición: título, filas, columnas, unidad, formato y oficina" startOpen={mode === "completo"} />
             </div>

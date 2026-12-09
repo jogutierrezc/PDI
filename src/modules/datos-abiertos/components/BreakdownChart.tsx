@@ -77,7 +77,9 @@ function VariationList({ items, label }: { items: BreakdownReadItem[]; label: st
   );
 }
 
-export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, csv, mode = "promedio", pref }: {
+export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, csv, mode = "promedio", pref, hideAnnual = false }: {
+  /** No mostrar la cifra del año como corte propio en los desgloses por periodo (solo los periodos 1 y 2). */
+  hideAnnual?: boolean;
   /** Gráfica elegida en la ficha: abre con ella y, si está fija, no ofrece selector. */
   pref?: BreakdownViewPref;
   /** Cómo se lee «todo el periodo»; el promedio anual si no se elige otra. */
@@ -99,7 +101,7 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
   const hasTerm = (y: number, t: Term) => reported(breakdown.terms?.[y]?.[t]);
   // La cifra del año es un corte propio solo si se reportó como año: con la
   // regla "reportado", o si ese año no tiene periodos (datos anteriores).
-  const annualReported = (y: number) => reported(breakdown.values[y]) && (rule === "reportado" || (!hasTerm(y, "A") && !hasTerm(y, "B")));
+  const annualReported = (y: number) => reported(breakdown.values[y]) && (rule === "reportado" || (!hasTerm(y, "A") && !hasTerm(y, "B"))) && !(hideAnnual && (hasTerm(y, "A") || hasTerm(y, "B")));
   /** Cortes con dato de un año, sin acumular periodos: sus periodos y, si se reportó como año, el año. */
   const cutsOf = (y: number): Cut[] => [
     ...TERMS.filter((t) => hasTerm(y, t)).map((t) => ({ year: y, term: t })),

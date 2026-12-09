@@ -24,13 +24,13 @@ import { useInView } from "./motion";
 
 const BINS = 7;
 
-export function Heatmap({ data }: { data: HeatmapData }) {
+export function Heatmap({ data, noCompare = false }: { data: HeatmapData; /** Sin la segunda vista «Comparativa». */ noCompare?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const seen = useInView(ref);
   const [mode, setMode] = useState<"matriz" | "fila">("matriz");
   const [showValues, setShowValues] = useState<"si" | "no">(data.columns.length > 8 ? "no" : "si");
   const [focus, setFocus] = useState<{ r: number; c: number } | null>(null);
-  const compare = heatmapCompare(data);
+  const compare = noCompare ? null : heatmapCompare(data);
   const [reading, setReading] = useState<"calor" | "comparativa">("calor");
   const comparing = reading === "comparativa" && compare !== null;
 

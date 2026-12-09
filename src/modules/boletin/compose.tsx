@@ -812,6 +812,11 @@ function breakdownModeFor(report: Report, id: string): BreakdownMode {
 }
 
 /** La gráfica fijada para un desglose en los ajustes de los bloques de la ficha, si hay. */
+/** ¿Algún bloque de desgloses del informe oculta la cifra del año? */
+function hideAnnualFor(report: Report): boolean {
+  return (report.blocks ?? []).some((b) => b.kind === "desgloses" && b.settings?.hideAnnual);
+}
+
 function breakdownViewFor(report: Report, id: string) {
   const prefs: Record<string, { view: BreakdownView; fixed?: boolean }> = {};
   for (const block of report.blocks ?? []) Object.assign(prefs, block.settings?.breakdownViews ?? {});
@@ -820,7 +825,7 @@ function breakdownViewFor(report: Report, id: string) {
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: BulletinSettings, mode: BreakdownMode = "promedio", pref?: BreakdownViewPref): { node: ReactNode; tight: boolean }[] {
+function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: BulletinSettings, mode: BreakdownMode = "promedio", pref?: BreakdownViewPref, hideAnnual = false): { node: ReactNode; tight: boolean }[] {
   const years = breakdownYears(b, catalog);
   if (!years.length) return [];
   const byTerm = breakdownByTerm(b);
@@ -857,7 +862,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
   const readCuts: BreakdownCut[] = years.flatMap((y) => {
     if (!byTerm) return itemsAt(b, y).length ? [{ label: only ? cutLabel(y, only) : String(y), items: itemsAt(b, y) }] : [];
     const termCuts = TERMS.filter((t) => termItemsAt(b, y, t).length).map((t) => ({ label: cutLabel(y, t), items: termItemsAt(b, y, t) }));
-    const annualCut = itemsAt(b, y).length && ((b.annualRule ?? "reportado") === "reportado" || !termCuts.length) ? [{ label: String(y), items: itemsAt(b, y) }] : [];
+    const annualCut = itemsAt(b, y).length && !(hideAnnual && termCuts.length) && ((b.annualRule ?? "reportado") === "reportado" || !termCuts.length) ? [{ label: String(y), items: itemsAt(b, y) }] : [];
     return [...termCuts, ...annualCut];
   });
   const reading = withPeriod ? readBreakdown(readCuts, labels, mode) : null;
@@ -873,7 +878,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
 
   // Barras del corte: la cifra del año; si el año no cierra, su último periodo.
   const keyPeriod =
-    byTerm && key !== ALL_YEARS && !itemsAt(b, key).length ? periodCutsOf([key]).filter((p) => termItemsAt(b, p.year, p.term).length).pop() : undefined;
+    byTerm && key !== ALL_YEARS && (hideAnnual || !itemsAt(b, key).length) ? periodCutsOf([key]).filter((p) => termItemsAt(b, p.year, p.term).length).pop() : undefined;
   const items = labels.map((label) => {
     if (reading?.mode === "ultima") return { label, value: readItem(label)?.value ?? null, reserved: readItem(label)?.reserved };
     const item = keyPeriod ? (b.terms?.[keyPeriod.year]?.[keyPeriod.term] ?? []).find((i) => i.label === label) : key === ALL_YEARS ? (b.values[key] ?? []).find((i) => i.label === label) : yearItem(label, key);
@@ -1174,12 +1179,12 @@ const HEATMAP_COMPARE_INLINE = 12;
  * a la última columna con dato (la misma de la ficha). Una matriz larga deja
  * la comparativa en la hoja siguiente.
  */
-function heatmapUnits(h: HeatmapData, period: string): { node: ReactNode; title: string }[] {
+function heatmapUnits(h: HeatmapData, period: string, noCompare = false): { node: ReactNode; title: string }[] {
   const all = h.values.flat().filter((v): v is number => v !== null);
   if (!all.length) return [];
   const max = Math.max(...all);
   const min = Math.min(...all);
-  const compare = heatmapCompare(h);
+  const compare = noCompare ? null : heatmapCompare(h);
   const notes: [string, ReactNode][] = [["Casilla vacía", h.emptyMeaning], ["Unidad", h.unit]];
   const matrix = (
     <DataTable
@@ -2173,13 +2178,13 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
       const nodes: { node: ReactNode; source: string; title: string; tight?: boolean }[] = [];
       if (kind === "desglose") {
         const b = report.breakdowns.find((x) => x.id === key);
-        if (b) breakdownUnit(b, catalog, settings, breakdownModeFor(report, b.id), breakdownViewFor(report, b.id)).forEach(({ node, tight }) => nodes.push({ node, source: b.source, title: b.title, tight }));
+        if (b) breakdownUnit(b, catalog, settings, breakdownModeFor(report, b.id), breakdownViewFor(report, b.id), hideAnnualFor(report)).forEach(({ node, tight }) => nodes.push({ node, source: b.source, title: b.title, tight }));
       } else if (kind === "mapa") {
         const m = report.maps?.find((x) => x.id === key);
         if (m) nodes.push({ node: mapUnit(m, catalog, settings), source: m.source, title: m.title });
       } else if (kind === "calor") {
         const h = report.heatmaps?.find((x) => x.id === key);
-        if (h) heatmapUnits(h, period).forEach(({ node, title }) => nodes.push({ node, source: h.source, title }));
+        if (h) heatmapUnits(h, period, (report.blocks ?? []).some((b) => b.kind === "mapa_calor" && b.refKey === h.id && b.settings?.hideCompare)).forEach(({ node, title }) => nodes.push({ node, source: h.source, title }));
       } else if (kind === "tuberia") {
         const p = (report.pipelines ?? (report.pipeline ? [report.pipeline] : [])).find((x) => x.id === key);
         if (p) nodes.push({ node: pipelineUnit(p, settings, catalog, period), source: p.source, title: p.title });

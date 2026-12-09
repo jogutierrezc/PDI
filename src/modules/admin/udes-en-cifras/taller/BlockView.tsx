@@ -204,7 +204,7 @@ export function renderBlock(block: ReportBlock, { catalog, report, cut, campus, 
         node: (
           <div className="od-breakdowns">
             {only.map((breakdown) => (
-              <BreakdownChart key={breakdown.id} breakdown={breakdown} year={year} term={term} years={catalog.years} setYear={noop} setCut={noop} mode={breakdownModeOf(block.settings.breakdownModes, breakdown.id)} pref={breakdownViewOf(block.settings.breakdownViews, breakdown.id)} />
+              <BreakdownChart key={breakdown.id} breakdown={breakdown} year={year} term={term} years={catalog.years} setYear={noop} setCut={noop} mode={breakdownModeOf(block.settings.breakdownModes, breakdown.id)} pref={breakdownViewOf(block.settings.breakdownViews, breakdown.id)} hideAnnual={block.settings.hideAnnual} />
             ))}
           </div>
         ),
@@ -217,7 +217,7 @@ export function renderBlock(block: ReportBlock, { catalog, report, cut, campus, 
         embedded: true,
         node: (
           <ChartFrame title={frameTitle(heatmap.title)} subtitle={`${heatmap.rowLabel} × ${heatmap.columnLabel} · ${heatmap.unit}`} source={heatmap.source} exportable={false}>
-            <Heatmap data={heatmap} />
+            <Heatmap data={heatmap} noCompare={block.settings.hideCompare} />
           </ChartFrame>
         ),
       };

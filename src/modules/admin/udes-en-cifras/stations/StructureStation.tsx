@@ -77,6 +77,8 @@ export function StructureStation({ data, report, canEdit }: StationProps) {
 
 /* --- 1. Qué es ------------------------------------------------------------------ */
 
+const CHART_LABEL: Record<string, string> = { circular: "circular", barras: "barras", composicion: "composición", lineas: "líneas", combinada: "líneas y barras", comparar: "barras y línea" };
+
 function ReportForm({ row, canEdit }: { row: StationProps["data"]["rows"]["reports"][number]; canEdit: boolean }) {
   const save = useSaveReport();
   const initial = {
@@ -905,7 +907,7 @@ function DatasetsEditor({ data, reportId, years, canEdit }: { data: StationProps
 
       <ul className="oda-datasets">
         {breakdowns.map((b) => (
-          <DatasetItem key={b.id} kind="Desglose" title={b.title} detail={`${b.unit} · ${b.default_chart === "barras" ? "barras" : b.default_chart === "composicion" ? "composición" : "circular"} · ${yearsDetail(b.years)}${b.show_total === false ? " · sin total" : ""}`} canEdit={canEdit}
+          <DatasetItem key={b.id} kind="Desglose" title={b.title} detail={`${b.unit} · ${CHART_LABEL[b.default_chart] ?? "circular"} · ${yearsDetail(b.years)}${b.show_total === false ? " · sin total" : ""}`} canEdit={canEdit}
             editing={editing === b.id} onEdit={() => setEditing(b.id)} onDelete={() => remove.mutate({ table: "od_breakdowns", id: b.id })}>
             <EditDatasetForm data={data} reportId={reportId} years={years} kind="desglose" id={b.id} saves={saves} onCancel={() => setEditing(null)} onDone={done.onSuccess} />
           </DatasetItem>
@@ -1115,7 +1117,11 @@ export function DatasetForm({ kind, offices, years, initial, annualRule, onSubmi
               <option value="circular">Circular</option>
               <option value="barras">Barras</option>
               <option value="composicion">Composición (varios cortes)</option>
+              <option value="lineas">Líneas (categorías por corte)</option>
+              <option value="combinada">Líneas y barras (cifra del año y periodos)</option>
+              <option value="comparar">Barras y línea (dos categorías)</option>
             </select>
+            <small>Es la gráfica con que abre el desglose. Si no aplica a los datos, se muestra la más cercana.</small>
           </label>
         )}
         {kind === "desglose" && (

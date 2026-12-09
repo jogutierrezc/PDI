@@ -142,11 +142,15 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
   // La vista de entrada es la que fija la intranet. Composición pide partes de
   // un todo y más de un corte; si no los hay, abre en barras (una tasa) o circular.
   const [view, setViewRaw] = useState<View>(() =>
-    pref ? pref.view : breakdown.defaultChart === "composicion" && partsOfWhole && cuts.length > 1
-      ? "composicion"
-      : breakdown.unit === "%" || breakdown.defaultChart === "barras"
-        ? "barras"
-        : "circular",
+    pref
+      ? pref.view
+      : breakdown.defaultChart === "composicion" && partsOfWhole && cuts.length > 1
+        ? "composicion"
+        : breakdown.defaultChart === "lineas" || breakdown.defaultChart === "combinada" || breakdown.defaultChart === "comparar"
+          ? breakdown.defaultChart
+          : breakdown.unit === "%" || breakdown.defaultChart === "barras"
+            ? "barras"
+            : "circular",
   );
   // Con la gráfica fija nada la cambia: ni el selector ni pulsar un corte.
   const setView = (next: View) => {

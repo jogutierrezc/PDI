@@ -112,7 +112,7 @@ export function BlockEditor({ block, shown, station, viewReport, mode, onSetting
             render={(item) => (
               <>
                 <BreakdownCapture {...station} only={item.id} />
-                <Definition station={station} kind="desglose" id={item.id} label="Definición y cómo se ve: título, unidad, formato, gráfica (circular, barras o composición), total, años y oficina" startOpen={mode === "completo"} />
+                <Definition station={station} kind="desglose" id={item.id} label="Definición y cómo se ve: título, unidad, formato, gráfica activa (circular, barras, composición, líneas o combinadas), total, años y oficina" startOpen={mode === "completo"} />
               </>
             )}
           />

@@ -162,8 +162,9 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
   const [picked, setPicked] = useState<string | null>(null);
   const category = picked && labels.includes(picked) ? picked : labels[0];
   // «Barras y línea»: dos categorías del desglose, cada una con su eje.
-  const [pickedBar, setPickedBar] = useState<string | null>(null);
-  const [pickedLine, setPickedLine] = useState<string | null>(null);
+  // Lo elegido en el editor (`pref.bar` / `pref.line`) es el punto de partida; con la gráfica fija, no se cambia.
+  const [pickedBar, setPickedBar] = useState<string | null>(pref?.bar ?? null);
+  const [pickedLine, setPickedLine] = useState<string | null>(pref?.line ?? null);
   const barCategory = pickedBar && labels.includes(pickedBar) ? pickedBar : labels[0];
   const lineCategory = pickedLine && labels.includes(pickedLine) ? pickedLine : labels[1] ?? labels[0];
   const [focus, setFocus] = useState<number | null>(null);
@@ -234,7 +235,7 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
             </select>
           </label>
         )}
-        {shownView === "comparar" && (
+        {shownView === "comparar" && !(pref?.fixed && (pref.bar || pref.line)) && (
           <>
             <label className="od-select od-breakdown__category">
               <span>Barras (eje izquierdo)</span>

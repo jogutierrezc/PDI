@@ -11,7 +11,7 @@
 
 import {
   BREAKDOWN_MODES, BREAKDOWN_MODE_HINT, BREAKDOWN_MODE_LABEL, KPI_MODES, KPI_MODE_HINT, KPI_MODE_LABEL,
-  BREAKDOWN_VIEWS, BREAKDOWN_VIEW_LABEL, breakdownModeOf, breakdownViewOf, kpiModeOf, withBreakdownMode, withBreakdownView, withKpiMode,
+  BREAKDOWN_VIEWS, BREAKDOWN_VIEW_LABEL, breakdownModeOf, breakdownViewOf, kpiModeOf, withBreakdownMode, withBreakdownPair, withBreakdownView, withKpiMode,
 } from "../../../datos-abiertos/data/kpi-options";
 import type { BreakdownMode, BreakdownView, BreakdownViewPrefs, KpiMode } from "../../../datos-abiertos/data/kpi-options";
 
@@ -99,7 +99,8 @@ export function BreakdownModePicker({ options, modes, disabled = false, onChange
 }
 
 export interface BreakdownViewPickerProps {
-  options: { key: string; label: string }[];
+  /** `categories`: las del desglose, para elegir cuál va en barras y cuál en línea. */
+  options: { key: string; label: string; categories?: string[] }[];
   prefs: BreakdownViewPrefs | undefined;
   disabled?: boolean;
   /** Las elecciones nuevas, ya limpias; undefined si todos vuelven a «todas las opciones». */
@@ -131,6 +132,27 @@ export function BreakdownViewPicker({ options, prefs, disabled = false, onChange
                   <option key={v} value={v}>{BREAKDOWN_VIEW_LABEL[v]}</option>
                 ))}
               </select>
+              {pref?.view === "comparar" && (option.categories?.length ?? 0) > 1 && (() => {
+                const cats = option.categories!;
+                const bar = pref.bar && cats.includes(pref.bar) ? pref.bar : cats[0];
+                const line = pref.line && cats.includes(pref.line) ? pref.line : cats[1];
+                return (
+                  <div className="odt-field__pair">
+                    <label>
+                      <span>Va en barras</span>
+                      <select value={bar} disabled={disabled} onChange={(e) => onChange(withBreakdownPair(prefs, option.key, e.target.value, line))}>
+                        {cats.map((c) => <option key={c}>{c}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Va en línea</span>
+                      <select value={line} disabled={disabled} onChange={(e) => onChange(withBreakdownPair(prefs, option.key, bar, e.target.value))}>
+                        {cats.map((c) => <option key={c}>{c}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                );
+              })()}
               {pref && (
                 <label className="odt-field__check">
                   <input type="checkbox" checked={Boolean(pref.fixed)} disabled={disabled} onChange={(e) => onChange(withBreakdownView(prefs, option.key, pref.view, e.target.checked))} />

@@ -210,13 +210,23 @@ export interface BreakdownViewPref {
   view: BreakdownView;
   /** Sin selector: los lectores ven solo esta gráfica. */
   fixed?: boolean;
+  /** «Barras y línea»: la categoría que va en barras y la que va en línea. Sin elegir, las dos primeras del desglose. */
+  bar?: string;
+  line?: string;
 }
 
 export type BreakdownViewPrefs = Record<string, BreakdownViewPref>;
 
 export function breakdownViewOf(prefs: BreakdownViewPrefs | undefined, id: string): BreakdownViewPref | undefined {
   const pref = prefs?.[id];
-  return pref && BREAKDOWN_VIEWS.includes(pref.view) ? { view: pref.view, ...(pref.fixed ? { fixed: true } : {}) } : undefined;
+  if (!pref || !BREAKDOWN_VIEWS.includes(pref.view)) return undefined;
+  const pair = pref.view === "comparar";
+  return {
+    view: pref.view,
+    ...(pref.fixed ? { fixed: true } : {}),
+    ...(pair && pref.bar ? { bar: pref.bar } : {}),
+    ...(pair && pref.line ? { line: pref.line } : {}),
+  };
 }
 
 /** Lo que se guarda: solo desgloses con elección; sin ninguna, nada. */
@@ -232,9 +242,25 @@ export function cleanBreakdownViews(prefs: BreakdownViewPrefs | undefined): Brea
 /** `view` vacío = todas las opciones disponibles (se borra la elección). */
 export function withBreakdownView(prefs: BreakdownViewPrefs | undefined, id: string, view: BreakdownView | "", fixed: boolean): BreakdownViewPrefs | undefined {
   const next = { ...prefs };
-  if (view) next[id] = { view, ...(fixed ? { fixed: true } : {}) };
+  const before = breakdownViewOf(prefs, id);
+  if (view) next[id] = { view, ...(fixed ? { fixed: true } : {}), ...(view === "comparar" && before ? { bar: before.bar, line: before.line } : {}) };
   else delete next[id];
   return cleanBreakdownViews(next);
+}
+
+/** «Barras y línea»: qué categoría va en barras y cuál en línea (vacío = la de por defecto). */
+export function withBreakdownPair(prefs: BreakdownViewPrefs | undefined, id: string, bar: string, line: string): BreakdownViewPrefs | undefined {
+  const before = breakdownViewOf(prefs, id);
+  if (!before || before.view !== "comparar") return prefs;
+  return cleanBreakdownViews({ ...prefs, [id]: { ...before, bar: bar || undefined, line: line || undefined } });
+}
+
+/** Las categorías de un desglose, en el orden en que aparecen. */
+export function breakdownCategories(b: { values: Record<number, { label: string }[]>; terms?: Record<number, Partial<Record<"A" | "B", { label: string }[]>>> }): string[] {
+  const seen = new Set<string>();
+  for (const items of Object.values(b.values)) for (const i of items) seen.add(i.label);
+  for (const byTerm of Object.values(b.terms ?? {})) for (const items of Object.values(byTerm)) for (const i of items ?? []) seen.add(i.label);
+  return Array.from(seen);
 }
 
 /** Un corte del desglose (un año o un periodo) con sus categorías, en orden cronológico. */

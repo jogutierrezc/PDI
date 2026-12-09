@@ -888,8 +888,10 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
   // categorías de las que se distinguen por color: líneas o solo tabla.
   const parts = b.unit !== "%" && b.format !== "porcentaje";
   const chartable = labels.length > 0 && labels.length <= SERIES_COLORS.length;
+  // «Barras y línea»: en papel solo las dos categorías elegidas (barras, luego línea; por defecto las dos primeras).
+  const pair = (pref?.view ?? b.defaultChart) === "comparar" && labels.length > 1 ? [pref?.bar && labels.includes(pref.bar) ? pref.bar : labels[0], pref?.line && labels.includes(pref.line) ? pref.line : labels[1]] : null;
   const lineSeries = (at: (label: string) => (number | null)[]): Series[] =>
-    labels.map((label, i) => ({ label, color: SERIES_COLORS[i % SERIES_COLORS.length], values: at(label) })).filter((s) => s.values.some((v) => v !== null));
+    labels.map((label, i) => ({ label, color: SERIES_COLORS[i % SERIES_COLORS.length], values: at(label) })).filter((s) => (!pair || pair.includes(s.label)) && s.values.some((v) => v !== null));
   const byCategory = (cuts: string[], at: (label: string, index: number) => number | null) =>
     Object.fromEntries(labels.map((label) => [label, Object.fromEntries(cuts.map((c, i) => [c, at(label, i)]))]));
 

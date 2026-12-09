@@ -23,7 +23,8 @@ import { Icon } from "../../../../components/ui/Icon";
 import type { OdBlockKind, OdMapMode } from "../../../../types/database";
 import { customViewOf } from "../../../datos-abiertos/data/custom-table";
 import { blockPicks, saberProOf, saberTytOf } from "../../../datos-abiertos/data/groups";
-import type { Report, ReportBlock } from "../../../datos-abiertos/data/types";
+import type { Breakdown, Report, ReportBlock } from "../../../datos-abiertos/data/types";
+import { breakdownCategories } from "../../../datos-abiertos/data/kpi-options";
 import type { StationProps } from "../OdAdmin";
 import { useSaveIndicator } from "../od-data";
 import { SaveState, slugify } from "../ui";
@@ -71,6 +72,12 @@ export interface BlockEditorProps {
 interface Item {
   id: string;
   title: string;
+}
+
+/** Las categorías del desglose de la base (por su id) según el informe cargado. */
+function categoriesOfRow(list: Breakdown[] | undefined, uuid: string): string[] {
+  const found = list?.find((x) => x.uuid === uuid);
+  return found ? breakdownCategories(found) : [];
 }
 
 export function BlockEditor({ block, shown, station, viewReport, mode, onSettings, guard }: BlockEditorProps) {
@@ -133,7 +140,7 @@ export function BlockEditor({ block, shown, station, viewReport, mode, onSetting
               onChange={(breakdownModes) => set({ breakdownModes })}
             />
             <BreakdownViewPicker
-              options={all.filter((b) => (block.ref_id ? b.id === block.ref_id : shown ? picks.breakdowns(shown).includes(b.key) : false)).map((b) => ({ key: b.key, label: b.title }))}
+              options={all.filter((b) => (block.ref_id ? b.id === block.ref_id : shown ? picks.breakdowns(shown).includes(b.key) : false)).map((b) => ({ key: b.key, label: b.title, categories: categoriesOfRow(report?.breakdowns, b.id) }))}
               prefs={block.settings.breakdownViews}
               disabled={!canEdit}
               onChange={(breakdownViews) => set({ breakdownViews })}

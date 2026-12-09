@@ -282,7 +282,7 @@ export interface ReportBlock {
     /** Desgloses: cómo se lee la cifra de «todo el periodo», por clave de desglose. Sin elección, el promedio anual. */
     breakdownModes?: Record<string, "promedio" | "ultima" | "variacion">;
     /** Desgloses: gráfica elegida y si queda fija (sin selector), por clave de desglose. Sin elección, todas las opciones (sin migración: va en el JSON). */
-    breakdownViews?: Record<string, { view: "circular" | "barras" | "composicion" | "lineas" | "combinada" | "comparar"; fixed?: boolean }>;
+    breakdownViews?: Record<string, { view: "circular" | "barras" | "composicion" | "lineas" | "combinada" | "comparar"; fixed?: boolean; bar?: string; line?: string }>;
     /** Evolución por campus: clave del indicador con que abre. Sin ella, la cifra titular. */
     indicator?: string;
     /** Mapas: clave (no id) del otro mapa que se muestra con este. La clave sobrevive a la copia de periodo. */

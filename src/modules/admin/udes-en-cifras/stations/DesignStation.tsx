@@ -18,6 +18,7 @@ import { Icon } from "../../../../components/ui/Icon";
 import type { OdBlockKind, OdReportBlockRow } from "../../../../types/database";
 import { customViewOf } from "../../../datos-abiertos/data/custom-table";
 import { BLOCK_LABELS } from "../../../datos-abiertos/data/types";
+import { breakdownCategories } from "../../../datos-abiertos/data/kpi-options";
 import type { StationProps } from "../OdAdmin";
 import { useSaveBlocks } from "../od-data";
 import { Panel, SaveState, StageEmpty } from "../ui";
@@ -364,7 +365,10 @@ function DesignEditor({ data, reportId, reportSlug, blocks, canEdit }: { data: S
                     <BreakdownViewPicker
                       options={breakdowns
                         .filter((b) => (block.ref_id ? b.id === block.ref_id : (block.settings.breakdowns?.length ? block.settings.breakdowns.includes(b.key) : true)))
-                        .map((b) => ({ key: b.key, label: b.title }))}
+                        .map((b) => {
+                          const live = data.catalog.reports.find((r) => r.uuid === reportId)?.breakdowns.find((x) => x.uuid === b.id);
+                          return { key: b.key, label: b.title, categories: live ? breakdownCategories(live) : [] };
+                        })}
                       prefs={block.settings.breakdownViews}
                       disabled={!canEdit}
                       onChange={(breakdownViews) => patch(block.tempId, { settings: { ...block.settings, breakdownViews } })}

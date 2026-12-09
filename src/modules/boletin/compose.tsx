@@ -904,7 +904,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
   const notes: [string, ReactNode][] = [
     ["Corte", key === ALL_YEARS ? `${cutText(ALL_YEARS)} · ${reading ? reading.caption : "promedio anual"}` : `${keyPeriod ? `Periodo ${keyPeriod.label}` : `Corte ${key}`}${key !== settings.cut ? " (último con dato)" : ""}`],
     ["Alcance", "Total institucional"],
-    ...(byTerm && rule ? ([["Cómo se reporta", `Por periodo académico (1 y 2). Año: ${RULE_SHORT[rule]}.`]] as [string, ReactNode][]) : []),
+    ...(byTerm && rule ? ([["Cómo se reporta", hideAnnual ? "Por periodo académico (1 y 2)." : `Por periodo académico (1 y 2). Año: ${RULE_SHORT[rule]}.`]] as [string, ReactNode][]) : []),
     ...(only ? ([["Cómo se reporta", `Una vez al año, en el ${onlyTermText(only).replace(" de cada año", "")}.`]] as [string, ReactNode][]) : []),
     ...(b.reserveThreshold
       ? ([["Reserva", `Con menos de ${threshold} registros la cifra se publica como «< ${threshold}»: en un grupo pequeño señalaría a personas concretas.`]] as [string, ReactNode][])
@@ -935,9 +935,9 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
       years={years}
       format={b.format}
       highlightYear={key === ALL_YEARS ? undefined : key}
-      annual={settings.annualFigures}
-      grouped={groupedCol ? readHead : undefined}
-      caption={rule && settings.annualFigures ? `Periodos 1 y 2 como se reportaron; en negrita, la cifra del año (${RULE_SHORT[rule]}).` : "Periodos 1 y 2 como se reportaron."}
+      annual={settings.annualFigures && !hideAnnual}
+      grouped={groupedCol && !hideAnnual ? readHead : undefined}
+      caption={rule && settings.annualFigures && !hideAnnual ? `Periodos 1 y 2 como se reportaron; en negrita, la cifra del año (${RULE_SHORT[rule]}).` : "Periodos 1 y 2 como se reportaron."}
       rows={labels.map((label) => ({
         label,
         at: (year, term) => (term ? termValue(label, year, term) : yearValue(label, year)),
@@ -952,6 +952,11 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
   const composition = !reading && !byTerm && parts && chartable && years.length > 1 && wanted === "composicion";
   // Líneas (o una de las combinadas, que en papel son líneas): la evolución de cada categoría a lo largo de los años.
   const evolution = !reading && !byTerm && !composition && chartable && years.length > 1 && (wanted === "lineas" || wanted === "combinada" || wanted === "comparar");
+  // Con periodos (1 y 2) las gráficas son por periodo y por año: la elegida decide su forma. Líneas (y las combinadas): líneas aunque
+  // sean partes de un todo. Barras o circular elegidas a mano: las barras del corte, sin las series por periodo.
+  const linesWanted = wanted === "lineas" || wanted === "combinada" || wanted === "comparar";
+  const barsChosen = pref?.view === "barras" || pref?.view === "circular";
+  const stackedTerm = parts && !linesWanted;
 
   const sheet = (
     <DatasetSheet title={b.title} source={b.source} notes={notes}>
@@ -983,7 +988,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
           <SwatchLegend labels={labels} />
         </figure>
       ) : (
-        (!byTerm || !chartable || reading) && (
+        (!byTerm || !chartable || reading || barsChosen) && (
           <figure className="bol-wide">
             <figcaption>{keyText} · {reading?.mode === "variacion" ? "variación porcentual" : b.unit}{long && reading?.mode !== "variacion" ? " · categorías con cifra" : ""}</figcaption>
             {reading?.mode === "variacion" ? (
@@ -1016,10 +1021,10 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
           )}
         </p>
       )}
-      {byTerm && chartable && (
+      {byTerm && chartable && !barsChosen && (
         <figure>
           <figcaption>Por periodo académico · como se reportó · {b.unit}</figcaption>
-          {parts ? (
+          {stackedTerm ? (
             <StackedColumns
               periods={periods.map((p) => p.label)}
               categories={labels}
@@ -1043,10 +1048,10 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
           <SwatchLegend labels={labels} />
         </figure>
       )}
-      {byTerm && chartable && (
+      {byTerm && chartable && !barsChosen && !hideAnnual && (
         <figure>
           <figcaption>Cifra del año{rule ? ` · ${RULE_SHORT[rule]}` : ""}</figcaption>
-          {parts ? (
+          {stackedTerm ? (
             <StackedColumns
               periods={years.map(String)}
               categories={labels}

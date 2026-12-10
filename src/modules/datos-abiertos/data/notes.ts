@@ -95,7 +95,7 @@ export function noteTargets(report: Report): NoteTarget[] {
 export function cutKindText(reporting: "periodo" | "anual" | undefined, rule?: AnnualRule): string | undefined {
   if (reporting === "anual") return "Corte anual: una cifra por año; no se reporta por semestre.";
   if (reporting === "periodo") {
-    const how = rule && rule !== "reportado" ? ` La cifra del año es el ${ANNUAL_RULE_LABEL[rule].toLowerCase()}.` : "";
+    const how = rule && rule !== "reportado" ? ` Cifra del año: ${ANNUAL_RULE_LABEL[rule].toLowerCase()}.` : "";
     return `Corte semestral: cifras por periodo académico (periodo 1 y periodo 2).${how}`;
   }
   return undefined;

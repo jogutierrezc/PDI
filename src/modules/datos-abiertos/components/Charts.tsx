@@ -162,7 +162,7 @@ export function BarList({ items, format, unit, share = false, label, reserveThre
               ) : item.value === null ? (
                 "Sin reportar"
               ) : (
-                formatValue(item.value, format)
+                formatCompact(item.value, format)
               )}
               {part !== null && <small> · {formatValue(part, "decimal")} %</small>}
             </span>

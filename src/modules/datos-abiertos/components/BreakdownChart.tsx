@@ -24,10 +24,11 @@
 
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
+import { hasOwnOrder, rankLabels, sortByValue } from "../data/breakdown-order";
 import { cutTable, showsTotal, sumOfParts } from "../data/breakdown-total";
 import { formatVariation, readBreakdown } from "../data/kpi-options";
 import type { BreakdownMode, BreakdownReadItem, BreakdownViewPref } from "../data/kpi-options";
-import { formatReserved, formatValue, formatWithUnit } from "../data/open-data";
+import { formatCompact, formatReserved, formatValue, formatWithUnit } from "../data/open-data";
 import { ALL_YEARS, ANNUAL_RULE_LABEL, cutCode, cutCodeLabel, cutLabel, fromCutCode, termLabel, TERMS } from "../data/terms";
 import type { Breakdown, BreakdownItem, Term } from "../data/types";
 import { AnnualTermChart } from "./AnnualTermChart";
@@ -77,7 +78,9 @@ function VariationList({ items, label }: { items: BreakdownReadItem[]; label: st
   );
 }
 
-export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, csv, mode = "promedio", pref, hideAnnual = false }: {
+export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, csv, mode = "promedio", pref, hideAnnual = false, keepOrder = false }: {
+  /** Las categorías como se capturaron, sin ordenarlas de mayor a menor. */
+  keepOrder?: boolean;
   /** No mostrar la cifra del año como corte propio en los desgloses por periodo (solo los periodos 1 y 2). */
   hideAnnual?: boolean;
   /** Gráfica elegida en la ficha: abre con ella y, si está fija, no ofrece selector. */
@@ -110,7 +113,9 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
 
   const cuts = visible.years.flatMap(cutsOf);
   const itemsAt = (cut: Cut): BreakdownItem[] => (cut.term ? breakdown.terms?.[cut.year]?.[cut.term] : breakdown.values[cut.year]) ?? [];
-  const labels = Array.from(new Set(available.flatMap(cutsOf).flatMap((cut) => itemsAt(cut).map((item) => item.label))));
+  const captured = Array.from(new Set(available.flatMap(cutsOf).flatMap((cut) => itemsAt(cut).map((item) => item.label))));
+  const ranked = !keepOrder && !hasOwnOrder(captured);
+  const labels = ranked ? rankLabels(captured, available.flatMap(cutsOf).map(itemsAt)) : captured;
   const valueAt = (label: string, cut: Cut) => itemsAt(cut).find((item) => item.label === label)?.value ?? null;
   const reservedAt = (label: string, cut: Cut) => Boolean(itemsAt(cut).find((item) => item.label === label)?.reserved);
   const totalAt = (cut: Cut) => sumOfParts(labels.map((label) => valueAt(label, cut)));
@@ -139,7 +144,7 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
   // La ficha está en un periodo y este desglose, ese año, solo trae la cifra del año.
   const annualOnly = !grouped && term !== null && selected !== undefined && selected.term === null;
 
-  const partsOfWhole = reading?.mode !== "variacion" && breakdown.unit !== "%" && available.flatMap(cutsOf).every((cut) => itemsAt(cut).every((i) => i.value === null || i.value >= 0));
+  const partsOfWhole = breakdown.partsOfWhole !== false && reading?.mode !== "variacion" && breakdown.unit !== "%" && available.flatMap(cutsOf).every((cut) => itemsAt(cut).every((i) => i.value === null || i.value >= 0));
   const hasPeriods = available.some((y) => hasTerm(y, "A") || hasTerm(y, "B"));
   // La vista de entrada es la que fija la intranet. Composición pide partes de
   // un todo y más de un corte; si no los hay, abre en barras (una tasa) o circular.
@@ -188,7 +193,8 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
   const withTotal = partsOfWhole && namesTotal;
   const table = cutTable(labels, cuts.map((cut) => ({ label: cutLabel(cut.year, cut.term), values: labels.map((label) => valueAt(label, cut)) })), withTotal);
 
-  const selectedItems: BreakdownItem[] = reading && selected && grouped ? reading.items : selected ? itemsAt(selected) : [];
+  const readItems: BreakdownItem[] = reading && selected && grouped ? reading.items : selected ? itemsAt(selected) : [];
+  const selectedItems = ranked ? sortByValue(readItems) : readItems;
   // Cuántas categorías del corte se callan por el umbral. Va en el subtítulo
   // para que viaje también en la imagen exportada, no solo en la pantalla.
   const reservedCount = selectedItems.filter((item) => item.reserved).length;
@@ -196,9 +202,10 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
     ? ` · ${reservedCount} ${reservedCount === 1 ? "categoría reservada" : "categorías reservadas"} (${formatReserved(breakdown.reserveThreshold)})`
     : "";
 
+  const unitTail = breakdown.unit ? ` · ${breakdown.unit}` : "";
   const subtitle = series
-    ? `Total institucional · ${cuts.length ? `${cutLabel(cuts[0].year, cuts[0].term)} a ${cutLabel(cuts[cuts.length - 1].year, cuts[cuts.length - 1].term)}` : "sin cortes"} · ${hasPeriods ? "por periodo" : "por año"} · ${breakdown.unit}`
-    : `Total institucional · ${grouped ? `periodo ${cutLabel(year, null)} · ${reading ? reading.caption : "promedio anual"}` : selected ? cutText(selected) : cutText({ year, term })}${annualOnly ? " · dato anual, no se reporta por periodo" : ""} · ${breakdown.unit}${reserveNote}`;
+    ? `Total institucional · ${cuts.length ? `${cutLabel(cuts[0].year, cuts[0].term)} a ${cutLabel(cuts[cuts.length - 1].year, cuts[cuts.length - 1].term)}` : "sin cortes"} · ${hasPeriods ? "por periodo" : "por año"}${unitTail}`
+    : `Total institucional · ${grouped ? `periodo ${cutLabel(year, null)} · ${reading ? reading.caption : "promedio anual"}` : selected ? cutText(selected) : cutText({ year, term })}${annualOnly ? " · dato anual, no se reporta por periodo" : ""}${unitTail}${reserveNote}`;
 
   return (
     <ChartFrame
@@ -286,7 +293,7 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
             )}
           </div>
         ) : reading?.mode === "variacion" ? (
-          <VariationList label={`${breakdown.title}, ${reading.caption}`} items={reading.items} />
+          <VariationList label={`${breakdown.title}, ${reading.caption}`} items={ranked ? sortByValue(reading.items) : reading.items} />
         ) : shownView === "circular" ? (
           <Donut
             label={`${breakdown.title}, ${cutLabel(selected.year, selected.term)}`}
@@ -336,7 +343,7 @@ export function BreakdownChart({ breakdown, year, term, years, setYear, setCut, 
                     setView(partsOfWhole ? "circular" : "barras");
                   }}
                 >
-                  {namesTotal && <span className="od-stack100__total">{formatValue(total, breakdown.format)}</span>}
+                  {namesTotal && <span className="od-stack100__total">{formatCompact(total, breakdown.format)}</span>}
                   <span className="od-stack100__track">
                     {labels.map((label, i) => {
                       const v = valueAt(label, cut);

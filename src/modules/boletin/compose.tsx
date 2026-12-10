@@ -20,6 +20,9 @@
 
 import { useContext } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { hasOwnOrder, rankLabels, sortByValue } from "../datos-abiertos/data/breakdown-order";
+import { freeAsBreakdown } from "../datos-abiertos/data/free-as-breakdown";
+import { isBig } from "../datos-abiertos/data/big-numbers";
 import { reportImageUrl } from "../datos-abiertos/data/images";
 
 import { breakdownModeOf, breakdownViewOf, formatVariation, kpiModeOf, lastReported, pointsUpToCut, readBreakdown, variationOf, VARIATION_REASON_TEXT } from "../datos-abiertos/data/kpi-options";
@@ -820,6 +823,11 @@ function hideAnnualFor(report: Report): boolean {
   return (report.blocks ?? []).some((b) => b.kind === "desgloses" && b.settings?.hideAnnual);
 }
 
+/** ¿Algún bloque de desgloses del informe pide dejar las categorías como se capturaron? */
+function keepOrderFor(report: Report): boolean {
+  return (report.blocks ?? []).some((b) => b.kind === "desgloses" && b.settings?.keepOrder);
+}
+
 function breakdownViewFor(report: Report, id: string) {
   const prefs: Record<string, { view: BreakdownView; fixed?: boolean }> = {};
   // Los bloques visibles van al final: su elección manda sobre la de uno oculto.
@@ -830,7 +838,8 @@ function breakdownViewFor(report: Report, id: string) {
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: BulletinSettings, mode: BreakdownMode = "promedio", pref?: BreakdownViewPref, hideAnnual = false): { node: ReactNode; tight: boolean }[] {
+function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: BulletinSettings, mode: BreakdownMode = "promedio", pref?: BreakdownViewPref, hideAnnual = false, keepOrder = false): { node: ReactNode; tight: boolean }[] {
+  const unitTail = b.unit ? ` · ${b.unit}` : "";
   const years = breakdownYears(b, catalog);
   if (!years.length) return [];
   const byTerm = breakdownByTerm(b);
@@ -860,7 +869,11 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
         someone(yearItem(label, y)) ||
         (byTerm && TERMS.some((t) => someone((b.terms?.[y]?.[t] ?? []).find((i) => i.label === label)))),
     );
-  const labels = long ? allLabels.filter(everyone) : allLabels;
+  const ranked = !keepOrder && !hasOwnOrder(allLabels);
+  const rankedLabels = ranked
+    ? rankLabels(allLabels, years.flatMap((y) => [...(byTerm ? TERMS.map((t) => termItemsAt(b, y, t)) : []), itemsAt(b, y)]))
+    : allLabels;
+  const labels = long ? rankedLabels.filter(everyone) : rankedLabels;
   const nobody = long ? allLabels.filter((l) => !everyone(l)) : [];
 
   // Otra lectura de todo el periodo (última cifra, variación): sale de los cortes
@@ -891,13 +904,13 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
     return { label, value: item?.value ?? null, reserved: item?.reserved };
   });
   // Barras de un desglose largo: solo lo que tiene cifra; lo reservado se nombra aparte.
-  const barItems = long ? items.filter((i) => !i.reserved && (i.value ?? 0) > 0).sort((a, c) => (c.value ?? 0) - (a.value ?? 0)) : items;
+  const barItems = long ? sortByValue(items.filter((i) => !i.reserved && (i.value ?? 0) > 0)) : ranked ? sortByValue(items) : items;
   const reservedNow = items.filter((i) => i.reserved).map((i) => i.label);
   const keyText = reading ? capitalize(reading.caption) : key === ALL_YEARS ? `Promedio anual ${cutLabel(ALL_YEARS, null)}` : keyPeriod ? `Periodo ${keyPeriod.label}` : only ? cutLabel(key, only) : String(key);
 
   // Partes de un todo (personas, programas): columnas apiladas. Tasas o más
   // categorías de las que se distinguen por color: líneas o solo tabla.
-  const parts = b.unit !== "%" && b.format !== "porcentaje";
+  const parts = b.partsOfWhole !== false && b.unit !== "%" && b.format !== "porcentaje";
   const chartable = labels.length > 0 && labels.length <= SERIES_COLORS.length;
   // «Barras y línea»: en papel solo las dos categorías elegidas (barras, luego línea; por defecto las dos primeras).
   const pair = (pref?.view ?? b.defaultChart) === "comparar" && labels.length > 1 ? [pref?.bar && labels.includes(pref.bar) ? pref.bar : labels[0], pref?.line && labels.includes(pref.line) ? pref.line : labels[1]] : null;
@@ -907,7 +920,10 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
     Object.fromEntries(labels.map((label) => [label, Object.fromEntries(cuts.map((c, i) => [c, at(label, i)]))]));
 
   const rule = b.annualRule;
+  // Si hay millones, la hoja dice qué significan las abreviaturas.
+  const hasBig = years.some((y) => [itemsAt(b, y), ...TERMS.map((t) => termItemsAt(b, y, t))].some((list) => list.some((i) => isBig(i.value))));
   const notes: [string, ReactNode][] = [
+    ...(hasBig ? ([["Cifras", "M = millones · mil M = miles de millones."]] as [string, ReactNode][]) : []),
     ["Corte", key === ALL_YEARS ? `${cutText(ALL_YEARS)} · ${reading ? reading.caption : "promedio anual"}` : `${keyPeriod ? `Periodo ${keyPeriod.label}` : `Corte ${key}`}${key !== settings.cut ? " (último con dato)" : ""}`],
     ["Alcance", "Total institucional"],
     ...(byTerm && rule ? ([["Cómo se reporta", hideAnnual ? "Por periodo académico (1 y 2)." : `Por periodo académico (1 y 2). Año: ${RULE_SHORT[rule]}.`]] as [string, ReactNode][]) : []),
@@ -984,7 +1000,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
     if (chosen === "circular") {
       return (
         <figure>
-          <figcaption>{keyText} · {b.unit}</figcaption>
+          <figcaption>{keyText}{unitTail}</figcaption>
           <PaperDonut items={barItems} format={b.format} reservedThreshold={threshold} />
         </figure>
       );
@@ -992,7 +1008,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
     if (chosen === "composicion") {
       return (
         <figure>
-          <figcaption>{byTerm ? "Composición por periodo" : "Composición por año"} · {b.unit}</figcaption>
+          <figcaption>{byTerm ? "Composición por periodo" : "Composición por año"}{unitTail}</figcaption>
           <StackedColumns periods={cutLabels} categories={labels} values={byCategory(cutLabels, (label, i) => seriesCuts[i].at(label))} format={b.format} periodAxis={byTerm} width={130} height={44} />
           <SwatchLegend labels={labels} />
         </figure>
@@ -1004,7 +1020,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
       const lineSerie = { label: line, color: SERIES_COLORS[1], values: valuesOf(line) };
       return (
         <figure>
-          <figcaption>{bar} en barras (eje izquierdo) · {line} en línea (eje derecho) · {b.unit}</figcaption>
+          <figcaption>{bar} en barras (eje izquierdo) · {line} en línea (eje derecho){unitTail}</figcaption>
           <BarsWithLine labels={cutLabels} bars={[barSeries]} line={lineSerie} format={b.format} dual height={46} label={`${b.title}: ${bar} en barras y ${line} en línea`} />
           <SwatchLegend labels={[bar, line]} />
         </figure>
@@ -1018,7 +1034,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
         <>
           {shown.map((label) => (
             <figure key={label}>
-              <figcaption>{label} · periodos en barras{hideAnnual ? "" : ", cifra del año en línea"} · {b.unit}</figcaption>
+              <figcaption>{label} · periodos en barras{hideAnnual ? "" : ", cifra del año en línea"}{unitTail}</figcaption>
               <BarsWithLine
                 labels={years.map(String)}
                 bars={TERMS.map((t, i) => ({ label: `Periodo ${i + 1}`, color: SERIES_COLORS[i], values: term(label, t) }))}
@@ -1035,7 +1051,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
     }
     return (
       <figure>
-        <figcaption>{byTerm ? "Evolución por periodo" : "Evolución por año"} · {b.unit}</figcaption>
+        <figcaption>{byTerm ? "Evolución por periodo" : "Evolución por año"}{unitTail}</figcaption>
         <EvolutionChart years={cutLabels} series={lineSeries(valuesOf)} format={b.format} periodAxis={byTerm} width={130} height={40} />
         <SwatchLegend labels={labels} />
       </figure>
@@ -1056,7 +1072,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
         chosenFigure()
       ) : composition ? (
         <figure>
-          <figcaption>Composición por año · {b.unit}</figcaption>
+          <figcaption>Composición por año{unitTail}</figcaption>
           <StackedColumns
             periods={years.map(String)}
             categories={labels}
@@ -1070,7 +1086,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
         </figure>
       ) : evolution ? (
         <figure>
-          <figcaption>Evolución por año · {b.unit}</figcaption>
+          <figcaption>Evolución por año{unitTail}</figcaption>
           <EvolutionChart
             years={years}
             series={lineSeries((label) => years.map((y) => yearValue(label, y)))}
@@ -1084,7 +1100,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
       ) : (
         (!byTerm || !chartable || reading || barsChosen) && (
           <figure className="bol-wide">
-            <figcaption>{keyText} · {reading?.mode === "variacion" ? "variación porcentual" : b.unit}{long && reading?.mode !== "variacion" ? " · categorías con cifra" : ""}</figcaption>
+            <figcaption>{keyText}{reading?.mode === "variacion" ? " · variación porcentual" : unitTail}{long && reading?.mode !== "variacion" ? " · categorías con cifra" : ""}</figcaption>
             {reading?.mode === "variacion" ? (
               <DataTable
                 head={["Categoría", "Inicial", "Final", "Variación"]}
@@ -1117,7 +1133,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
       )}
       {byTerm && chartable && !barsChosen && !ownFigure && (
         <figure>
-          <figcaption>Por periodo académico · como se reportó · {b.unit}</figcaption>
+          <figcaption>Por periodo académico · como se reportó{unitTail}</figcaption>
           {stackedTerm ? (
             <StackedColumns
               periods={periods.map((p) => p.label)}
@@ -2284,7 +2300,7 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
       const nodes: { node: ReactNode; source: string; title: string; tight?: boolean }[] = [];
       if (kind === "desglose") {
         const b = report.breakdowns.find((x) => x.id === key);
-        if (b) breakdownUnit(b, catalog, settings, breakdownModeFor(report, b.id), breakdownViewFor(report, b.id), !settings.showAnnual || hideAnnualFor(report)).forEach(({ node, tight }) => nodes.push({ node, source: b.source, title: b.title, tight }));
+        if (b) breakdownUnit(b, catalog, settings, breakdownModeFor(report, b.id), breakdownViewFor(report, b.id), !settings.showAnnual || hideAnnualFor(report), keepOrderFor(report)).forEach(({ node, tight }) => nodes.push({ node, source: b.source, title: b.title, tight }));
       } else if (kind === "mapa") {
         const m = report.maps?.find((x) => x.id === key);
         if (m) nodes.push({ node: mapUnit(m, catalog, settings), source: m.source, title: m.title });
@@ -2323,7 +2339,19 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
         }
       } else if (kind === "libre") {
         const parsed = parseFreeKey(report, key);
-        if (parsed) {
+        const asBreakdown = parsed ? freeAsBreakdown(parsed.set) : null;
+        if (parsed && asBreakdown) {
+          // Tabla del Word: una sola hoja con el diseño de los desgloses, venga
+          // marcada la vista que venga; sus tablas van incluidas.
+          const first = entry.datasets.find((d) => d.include && d.ref.startsWith(`libre:${parsed.set.id}:`) && parseFreeKey(report, d.ref.slice(6)));
+          if (first === item) {
+            // El Word trae años que el periodo del portal puede no listar (2026-1).
+            const years = Array.from(new Set([...catalog.years, ...(asBreakdown.breakdown.years ?? [])])).sort((x, y) => x - y);
+            breakdownUnit(asBreakdown.breakdown, { ...catalog, years }, settings, "ultima", asBreakdown.pref, asBreakdown.onlyPeriods).forEach(({ node, tight }) =>
+              nodes.push({ node, source: parsed.set.source, title: parsed.set.title, tight }),
+            );
+          }
+        } else if (parsed) {
           freeUnits(parsed.set, parsed.view, settings.cut, DatasetSheet, TableContinuation).forEach(({ node, title, tight }) =>
             nodes.push({ node, source: parsed.set.source, title, tight }),
           );

@@ -54,6 +54,14 @@ export function splitBig(value: number | null | undefined): { text: string; shor
   return { text: figure.format(scaled).replace("−", "-"), short: scale.short, long: scale.long };
 }
 
+/**
+ * En millones con un decimal («1.056,1 M»), para las tablas del boletín: la
+ * columna no aguanta trece cifras y «1,1 mil M» perdería demasiado.
+ */
+export function formatMillions(value: number, fallback: (value: number) => string): string {
+  return isBig(value) ? `${figure.format(value / 1e6).replace("−", "-")} M` : fallback(value);
+}
+
 /** «12,3 mil M» de un millón en adelante; si no, lo que diga `fallback`. */
 export function formatBig(value: number, fallback: (value: number) => string): string {
   const big = splitBig(value);

@@ -53,6 +53,7 @@ import type React from "react";
 import { MAX_CATEGORICAL, inkOn, nivoTheme, useChartTokens } from "./chart-tokens";
 import type { ChartTokens } from "./chart-tokens";
 import { CustomTableView } from "./CustomTable";
+import { sharedChart } from "./shared-charts";
 
 const HEIGHT = 340;
 
@@ -162,6 +163,12 @@ export function FreeChart({ set, view, year }: { set: FreeSet; view: FreeView; y
   const t = env.tokens ?? themed;
   const rows = freeRowsAt(set, year);
   const common = { t, animate: !reduced && !env.still, set, view, rows };
+
+  // En la ficha, la misma pieza que usan los desgloses; el papel tiene las suyas (free.tsx).
+  if (!env.still) {
+    const shared = sharedChart(set, view, rows);
+    if (shared) return <>{shared}</>;
+  }
 
   switch (view.type) {
     case "barras":
@@ -870,10 +877,11 @@ function LineChart({ t, animate, set, view }: ChartProps) {
             width={width}
             height={HEIGHT}
             data={lines}
-            margin={{ top: 16, right: 24, bottom: 48, left: 76 }}
+            margin={{ top: 16, right: 48, bottom: 48, left: 76 }}
             xScale={{ type: "point" }}
+            enableGridX={false}
             yScale={{ type: "linear", min: stacked || min >= 0 ? 0 : "auto", max: "auto", stacked }}
-            curve="monotoneX"
+            curve="linear"
             colors={(d) => (d as { color: string }).color}
             lineWidth={2}
             pointSize={7}
@@ -1372,7 +1380,7 @@ function FreeTable({ set, view, rows }: { set: FreeSet; view: FreeView; rows: Fr
     return typeof value === "number" ? fullFmt(column, value) : value;
   };
   return (
-    <div className="od-free__table" tabIndex={0} role="region" aria-label={`${view.title}, desplazable`}>
+    <div className="od-table-wrap od-free__table" tabIndex={0} role="region" aria-label={`${view.title}, desplazable`}>
       <table className="od-table">
         <caption className="sr-only">{view.title}</caption>
         <thead>
@@ -1426,10 +1434,12 @@ function FreeTable({ set, view, rows }: { set: FreeSet; view: FreeView; rows: Fr
                     );
                   }
                   const text = cell(row, c);
+                  // La primera columna de texto rotula la fila, como en la tabla de un desglose.
+                  const Cell = i === 0 && c.kind !== "cifra" && !yearColumn ? "th" : "td";
                   return (
-                    <td key={c.key} data-numeric={c.kind === "cifra" || undefined} data-empty={text === null || undefined}>
+                    <Cell key={c.key} scope={Cell === "th" ? "row" : undefined} data-numeric={c.kind === "cifra" || undefined} data-empty={text === null || undefined}>
                       {text ?? "—"}
-                    </td>
+                    </Cell>
                   );
                 })}
               </tr>

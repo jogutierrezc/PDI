@@ -39,7 +39,7 @@ interface LineChartProps {
 }
 
 const HEIGHT = 300;
-const M = { top: 22, right: 158, bottom: 34, left: 56 };
+const M = { top: 22, right: 158, bottom: 34, left: 68 };
 
 export function LineChart({
   label,

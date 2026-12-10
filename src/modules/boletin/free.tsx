@@ -36,7 +36,8 @@ import { formatValue } from "../datos-abiertos/data/open-data";
 import type { Report } from "../datos-abiertos/data/types";
 import { FreeChart, FreeChartEnv } from "../datos-abiertos/components/free/FreeCharts";
 import { paletteOf, type ChartTokens } from "../datos-abiertos/components/free/chart-tokens";
-import { ChoroplethMap, DataTable, MapLegend } from "./figures";
+import { categoryItems } from "../datos-abiertos/components/free/shared-charts";
+import { ChoroplethMap, DataTable, HBars, MapLegend, PaperDonut, figure } from "./figures";
 
 /** La paleta del papel: la del portal en claro, fija. */
 const PAPER: ChartTokens = {
@@ -137,7 +138,7 @@ export function freeUnits(set: FreeSet, view: FreeView, cut: number, Sheet: Shee
       if (kind === "cifra") {
         const n = numberOf(value as string | number);
         // Un texto en una columna de cifra («N/D», «< 5») se imprime como está escrito.
-        return n === null ? String(value) : formatValue(n, (format as "entero" | "decimal" | "porcentaje") ?? "decimal");
+        return n === null ? String(value) : figure(n, (format as "entero" | "decimal" | "porcentaje") ?? "decimal");
       }
       return String(value);
     };
@@ -242,6 +243,25 @@ export function freeUnits(set: FreeSet, view: FreeView, cut: number, Sheet: Shee
         ),
       },
     ];
+  }
+
+  // Reparto y barras de una cifra: las mismas figuras que la hoja de un desglose.
+  const round = view.type === "circular" || view.type === "dona";
+  if (round || (view.type === "barras" && view.series?.length === 1)) {
+    const data = categoryItems(set, view, rows);
+    if (data && data.items.length <= 30) {
+      return [
+        {
+          title,
+          node: sheet(
+            <figure>
+              <figcaption>{[data.measure.label, data.unit].filter(Boolean).join(" · ")}</figcaption>
+              {round ? <PaperDonut items={data.items} format={data.format} /> : <HBars items={data.items} format={data.format} share={data.share} width={130} />}
+            </figure>,
+          ),
+        },
+      ];
+    }
   }
 
   return [

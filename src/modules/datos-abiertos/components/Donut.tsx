@@ -123,7 +123,7 @@ export function Donut({ label, items, format, unit }: DonutProps) {
               <i style={{ background: `var(--od-cat-${(arc.index % 12) + 1})` }} />
               <span className="od-donut__label">{arc.label}</span>
               <span className="od-donut__value">
-                {formatValue(arc.value, format)}
+                {formatCompact(arc.value, format)}
                 <small> · {formatValue(arc.share, "decimal")} %</small>
               </span>
             </button>

@@ -13,7 +13,8 @@
 
 import { createContext, useContext } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { formatCount, formatValue } from "../datos-abiertos/data/open-data";
+import { formatCount, formatValue, formatCompact } from "../datos-abiertos/data/open-data";
+import { formatMillions, isBig } from "../datos-abiertos/data/big-numbers";
 import { SCOPE_LABEL, rankScale, rankSpan, scopeDash, scopeMarkPath, stackLabels } from "../datos-abiertos/data/rankings";
 import type { ParsedRank, RankScope } from "../datos-abiertos/data/rankings";
 import type { ValueFormat } from "../datos-abiertos/data/types";
@@ -31,8 +32,12 @@ const compact = new Intl.NumberFormat("es-CO", { notation: "compact", maximumFra
 /** Cifra corta para ejes: "1,2 mil", "35 %". */
 function tick(value: number, format: ValueFormat): string {
   if (format === "porcentaje") return `${formatValue(value, Number.isInteger(value) ? "entero" : "decimal")}`;
+  if (isBig(value)) return formatCompact(value, format);
   return Math.abs(value) >= 10000 ? compact.format(value) : formatValue(value, Number.isInteger(value) ? "entero" : "decimal");
 }
+
+/** Sitio a un lado del lienzo para las marcas del eje: crece con la más larga («1,5 mil M»). */
+const axisRoom = (ticks: number[], format: ValueFormat) => Math.max(10, ...ticks.map((t) => tick(t, format).length * 1.2 + 2));
 
 /**
  * Escala "bonita" con unas 4 divisiones. Arranca en 0, salvo en las tasas que
@@ -51,7 +56,11 @@ function niceScale(min: number, max: number, format: ValueFormat): number[] {
   return Array.from({ length: Math.ceil((max - start) / step) + 1 }, (_, i) => Math.round((start + i * step) * 1000) / 1000);
 }
 
-export const figure = (value: number | null, format: ValueFormat) => (value === null ? "—" : formatValue(value, format));
+/** La cifra en tablas y textos del boletín: de un millón en adelante, en millones. */
+export const figure = (value: number | null, format: ValueFormat) => (value === null ? "—" : formatMillions(value, (v) => formatValue(v, format)));
+
+/** La cifra sobre una barra o en una dona, donde manda el espacio: «643,7 M», «1,6 mil M». */
+const barFigure = (value: number | null, format: ValueFormat) => formatCompact(value, format);
 
 /** Franja de resaltado recortada al área del gráfico. */
 function Band({ from, to, left, right, top, height }: { from: number; to: number; left: number; right: number; top: number; height: number }) {
@@ -100,7 +109,7 @@ export function EvolutionChart({
   const ticks = niceScale(Math.min(...all, Infinity), Math.max(0, ...all), format);
   const bottom = ticks[0];
   const top = ticks[ticks.length - 1] || 1;
-  const m = { left: 10, right: 3, top: 3, bottom: periodAxis ? 8.6 : 6 };
+  const m = { left: axisRoom(ticks, format), right: 3, top: 3, bottom: periodAxis ? 8.6 : 6 };
   const innerW = width - m.left - m.right;
   const innerH = height - m.top - m.bottom;
   const x = (i: number) => m.left + (years.length === 1 ? innerW / 2 : (i / (years.length - 1)) * innerW);
@@ -270,10 +279,18 @@ export function HBars({
   const longest = Math.max(4, ...items.map((i) => i.label.length));
   const labelW = Math.max(Math.min(18, width * 0.3), Math.min(width * 0.42, longest * 1.25 + 2));
   const maxChars = Math.floor((labelW - 2) / 1.25);
-  const valueW = share ? 17 : 11;
-  const barW = width - labelW - valueW - 2;
   const max = Math.max(0, ...items.map((i) => i.value ?? 0)) || 1;
   const total = items.reduce((s, i) => s + (i.value ?? 0), 0);
+  const valueText = (item: (typeof items)[number]) =>
+    item.reserved
+      ? `< ${reservedThreshold}`
+      : item.value === null
+        ? "—"
+        : `${barFigure(item.value, format)}${share && total > 0 ? ` · ${formatValue((item.value / total) * 100, "decimal")} %` : ""}`;
+  // La columna de cifras mide lo que la más larga (≈1,45 por carácter en negrita):
+  // una cifra de millones no se monta sobre su barra.
+  const valueW = Math.min(width * 0.34, Math.max(share ? 17 : 11, ...items.map((i) => valueText(i).length * 1.45)));
+  const barW = width - labelW - valueW - 2;
   const height = items.length * row + 1;
   return (
     <svg
@@ -299,8 +316,7 @@ export function HBars({
               <rect className="bol-chart__bar" x={labelW} y={top + 1.2} width={w} height={row - 2.4} />
             )}
             <text className="bol-chart__value" x={width} y={top + row / 2} dy="0.9" textAnchor="end">
-              {item.reserved ? `< ${reservedThreshold}` : item.value === null ? "—" : figure(item.value, format)}
-              {share && item.value !== null && total > 0 ? ` · ${formatValue((item.value / total) * 100, "decimal")} %` : ""}
+              {valueText(item)}
             </text>
           </g>
         );
@@ -347,14 +363,19 @@ export function StackedColumns({
   const labels = shownTotals ?? totals.map((t, i) => (reported[i] ? t : null));
   const ticks = niceScale(0, Math.max(0, ...totals), "entero");
   const top = ticks[ticks.length - 1] || 1;
-  const m = { left: 10, right: 2, top: 4, bottom: periodAxis ? 8.6 : 6 };
-  const innerW = width - m.left - m.right;
-  const innerH = height - m.top - m.bottom;
+  const left = axisRoom(ticks, format);
+  const innerW = width - left - 2;
   const slot = innerW / Math.max(1, periods.length);
+  // La cifra va acostada sobre su columna si cabe; si no, de pie, y el lienzo
+  // gana arriba lo que mide: nunca se pisa con la vecina.
+  const longest = Math.max(0, ...labels.map((v) => (v === null ? 0 : barFigure(v, format).length)));
+  const upright = longest * 1.5 + 1 > slot;
+  const valueFits = slot >= 3.6;
+  const m = { left, right: 2, top: upright && valueFits ? longest * 1.4 + 2 : 4, bottom: periodAxis ? 8.6 : 6 };
+  const innerH = height - 4 - m.bottom;
+  const total = innerH + m.top + m.bottom;
   const barW = Math.min(14, slot * 0.62);
   const y = (v: number) => m.top + innerH - (v / top) * innerH;
-  // Rótulo de cifra solo si cabe sobre la columna.
-  const valueFits = slot >= 9;
   const cx = (i: number) => m.left + slot * i + slot / 2;
   const pairs = periodAxis
     ? Array.from(new Set(periods.map((p) => p.split("-")[0]))).map((yr) => {
@@ -363,7 +384,7 @@ export function StackedColumns({
       })
     : [];
   return (
-    <svg className="bol-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={periods.map((p, i) => `${p}: ${figure(totals[i], format)}`).join(", ")}>
+    <svg className="bol-chart" viewBox={`0 0 ${width} ${total}`} role="img" aria-label={periods.map((p, i) => `${p}: ${figure(totals[i], format)}`).join(", ")}>
       {ticks.map((t) => (
         <g key={t}>
           <line className="bol-chart__grid" x1={m.left} x2={width - m.right} y1={y(t)} y2={y(t)} />
@@ -385,18 +406,27 @@ export function StackedColumns({
               return <rect key={c} x={x0 - barW / 2} y={y0} width={barW} height={Math.max(0.2, h)} style={{ fill: colors[ci % colors.length] }} />;
             })}
             {valueFits && labels[i] !== null && (
-              <text className="bol-chart__value" x={x0} y={y(totals[i]) - 1} textAnchor="middle">{figure(labels[i], format)}</text>
+              <text
+                className="bol-chart__value"
+                x={x0}
+                y={y(totals[i]) - 1}
+                textAnchor={upright ? "start" : "middle"}
+                dy={upright ? "0.9" : undefined}
+                transform={upright ? `rotate(-90 ${x0} ${y(totals[i]) - 1})` : undefined}
+              >
+                {barFigure(labels[i], format)}
+              </text>
             )}
             {periodAxis ? (
-              <text className="bol-chart__term" x={x0} y={height - 4.6} textAnchor="middle">{period.split("-")[1] ?? ""}</text>
+              <text className="bol-chart__term" x={x0} y={total - 4.6} textAnchor="middle">{period.split("-")[1] ?? ""}</text>
             ) : (
-              <text className="bol-chart__year" data-highlight={period === highlight || undefined} x={x0} y={height - 1.6} textAnchor="middle">{period}</text>
+              <text className="bol-chart__year" data-highlight={period === highlight || undefined} x={x0} y={total - 1.6} textAnchor="middle">{period}</text>
             )}
           </g>
         );
       })}
       {pairs.map((pair) => (
-        <text key={`y-${pair.year}`} className="bol-chart__year" x={(cx(pair.first) + cx(pair.last)) / 2} y={height - 0.9} textAnchor="middle">
+        <text key={`y-${pair.year}`} className="bol-chart__year" x={(cx(pair.first) + cx(pair.last)) / 2} y={total - 0.9} textAnchor="middle">
           {pair.year}
         </text>
       ))}
@@ -427,7 +457,7 @@ export function PaperDonut({
   const first = (height - items.length * row) / 2;
   const share = (v: number) => `${formatValue((v / total) * 100, "decimal")} %`;
   const text = (i: { value: number | null; reserved?: boolean }) =>
-    i.reserved ? `< ${reservedThreshold}` : i.value === null ? "—" : `${figure(i.value, format)}${total > 0 ? ` · ${share(i.value)}` : ""}`;
+    i.reserved ? `< ${reservedThreshold}` : i.value === null ? "—" : `${barFigure(i.value, format)}${total > 0 ? ` · ${share(i.value)}` : ""}`;
   return (
     <svg className="bol-chart" viewBox={`0 0 128 ${height}`} role="img" aria-label={items.map((i) => `${i.label}: ${text(i)}`).join(", ")}>
       {total > 0 &&
@@ -442,7 +472,7 @@ export function PaperDonut({
           return <path key={item.label} d={d} style={{ fill: SERIES_COLORS[index % SERIES_COLORS.length] }} />;
         })}
       <text className="bol-chart__value" x={cx} y={cy} dy="0.9" textAnchor="middle">
-        {figure(total, format)}
+        {barFigure(total, format)}
       </text>
       {items.map((item, index) => {
         const y = first + index * row + row / 2;
@@ -493,10 +523,15 @@ export function BarsWithLine({
   const right = dual && line ? niceScale(0, Math.max(0, ...numbers(line.values)), "entero") : left;
   const leftTop = left[left.length - 1] || 1;
   const rightTop = right[right.length - 1] || 1;
-  const m = { left: 10, right: dual ? 10 : 2, top: 3, bottom: 6 };
-  const innerW = width - m.left - m.right;
-  const innerH = height - m.top - m.bottom;
+  const sides = { left: axisRoom(left, format), right: dual ? axisRoom(right, format) : 2 };
+  const innerW = width - sides.left - sides.right;
   const slot = innerW / Math.max(1, labels.length);
+  // «2024-1 2024-2…» pegados no se leen: si no caben, abajo va el número del
+  // periodo y, centrado bajo cada par, el año.
+  const split = labels.every((l) => /^\d{4}-[12]$/.test(l)) && slot < 11;
+  const m = { ...sides, top: 3, bottom: split ? 8.6 : 6 };
+  const innerH = height - m.top - 6;
+  const total = innerH + m.top + m.bottom;
   const barW = Math.min(8, (slot * 0.7) / Math.max(1, bars.length));
   const cx = (i: number) => m.left + slot * i + slot / 2;
   const y = (v: number, top: number) => m.top + innerH - (Math.max(0, v) / top) * innerH;
@@ -513,7 +548,7 @@ export function BarsWithLine({
     })
     .join("");
   return (
-    <svg className="bol-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+    <svg className="bol-chart" viewBox={`0 0 ${width} ${total}`} role="img" aria-label={label}>
       {left.map((t) => (
         <g key={t}>
           <line className="bol-chart__grid" x1={m.left} x2={width - m.right} y1={y(t, leftTop)} y2={y(t, leftTop)} />
@@ -536,11 +571,20 @@ export function BarsWithLine({
             const x = cx(i) - (barW * bars.length) / 2 + barW * j;
             return <rect key={s.label} x={x} y={y(v, leftTop)} width={barW - 0.3} height={Math.max(0.2, y(0, leftTop) - y(v, leftTop))} style={{ fill: s.color }} />;
           })}
-          <text className="bol-chart__year" x={cx(i)} y={height - 1.6} textAnchor="middle">
-            {period}
+          <text className={split ? "bol-chart__term" : "bol-chart__year"} x={cx(i)} y={total - (split ? 4.6 : 1.6)} textAnchor="middle">
+            {split ? period.split("-")[1] : period}
           </text>
         </g>
       ))}
+      {split &&
+        Array.from(new Set(labels.map((l) => l.split("-")[0]))).map((year) => {
+          const at = labels.flatMap((l, i) => (l.startsWith(year) ? [i] : []));
+          return (
+            <text key={year} className="bol-chart__year" x={(cx(at[0]) + cx(at[at.length - 1])) / 2} y={total - 0.9} textAnchor="middle">
+              {year}
+            </text>
+          );
+        })}
       {line && (
         <g style={{ "--c": line.color } as CSSProperties}>
           <path className="bol-chart__line" d={path} />

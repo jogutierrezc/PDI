@@ -28,6 +28,9 @@ import { useState } from "react";
 import { CHART_TYPES, freeYears, viewProblems } from "../data/free-sets";
 import type { FreeChartType, FreeSet, FreeView } from "../data/free-sets";
 import { customViewOf, isCustomView } from "../data/custom-table";
+import { freeAsBreakdown } from "../data/free-as-breakdown";
+import type { Term } from "../data/types";
+import { BreakdownChart } from "./BreakdownChart";
 import { ChartFrame } from "./ChartFrame";
 import { CsvAction } from "./CsvAction";
 import type { CsvSource } from "./CsvAction";
@@ -58,6 +61,7 @@ export function FreeSetBlock({
   title,
   anchor,
   csv,
+  ficha,
 }: {
   set: FreeSet;
   viewKey?: string;
@@ -69,11 +73,39 @@ export function FreeSetBlock({
   anchor: string;
   /** Archivo del conjunto para el botón «CSV»; lo arma la ficha. */
   csv?: CsvSource;
+  /** El corte de la ficha: lo necesitan las tablas del Word, que se dibujan como desgloses. */
+  ficha?: { year: number; term: Term | null; years: number[]; setYear: (year: number) => void; setCut: (cut: { year: number; term: Term | null }) => void };
 }) {
   const years = freeYears(set);
   const [year, setYear] = useState<number | null>(years.length ? years[years.length - 1] : null);
   const views = set.views.filter((v) => (viewKey ? v.key === viewKey : !exclude.includes(v.key)) && viewProblems(set, v).length === 0);
   if (!views.length || !set.rows.length) return null;
+  const asBreakdown = ficha ? freeAsBreakdown(set) : null;
+  if (asBreakdown && ficha) {
+    // El desglose ya trae todas las gráficas y su tabla de datos: los bloques
+    // de las otras vistas de este conjunto no repiten nada.
+    if (!views.some((v) => v.key === asBreakdown.viewKey)) return null;
+    const last = asBreakdown.breakdown.years![asBreakdown.breakdown.years!.length - 1];
+    return (
+      <section className="od-section od-breakdowns" aria-labelledby={anchor}>
+        <div className="u-container">
+          <h2 id={anchor} className="sr-only">{title || set.title}</h2>
+          <BreakdownChart
+            breakdown={{ ...asBreakdown.breakdown, title: title || set.title }}
+            // La ficha puede estar en un año que esta tabla no trae: lee el último que sí.
+            year={asBreakdown.breakdown.years!.includes(ficha.year) ? ficha.year : last}
+            term={ficha.term}
+            years={ficha.years}
+            setYear={ficha.setYear}
+            setCut={ficha.setCut}
+            pref={asBreakdown.pref}
+            hideAnnual={asBreakdown.onlyPeriods}
+            csv={csv}
+          />
+        </div>
+      </section>
+    );
+  }
   const usesYear = set.temporality === "anual" && views.some((v) => !USES_ALL_YEARS.includes(v.type));
   // Un bloque que solo trae tablas personalizadas rotula con el corte que ellas escriben.
   const cuts = Array.from(new Set(views.map((v) => (isCustomView(v) ? v.table.cut.trim() : ""))));
@@ -121,7 +153,7 @@ export function FreeSetBlock({
         </div>
 
         {showSource && (
-          <details className="od-free__source">
+          <details className="od-breakdown-table od-free__source">
             <summary>
               Ver datos de origen
               <small>{usesYear && year !== null ? ` · año ${year}` : ` · ${set.rows.length} ${set.rows.length === 1 ? "fila" : "filas"}`}</small>

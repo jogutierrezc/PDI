@@ -1386,6 +1386,8 @@ export interface OdReportBlockRow {
     /** Desgloses: gráfica elegida y si queda fija (sin selector), por clave de desglose. Sin elección, todas las opciones (sin migración: va en el JSON). */
     /** Desgloses por periodo: no mostrar la cifra del año como un corte más (solo los periodos 1 y 2). */
     hideAnnual?: boolean;
+    /** Desgloses: las categorías como se capturaron; sin esto, van de mayor a menor. */
+    keepOrder?: boolean;
     /** Mapa de calor: sin la comparativa (primera frente a última columna) ni en la ficha ni en el boletín. */
     hideCompare?: boolean;
     breakdownViews?: Record<string, { view: "circular" | "barras" | "composicion" | "lineas" | "combinada" | "comparar"; fixed?: boolean; bar?: string; line?: string }>;

@@ -29,18 +29,14 @@ describe("pedido: de quién se consolida", () => {
   it("la Rectoría General acepta campus y la sede (Bucaramanga)", () => {
     expect(leerPedido(pedido()).ok).toBe(true);
   });
-  it("rechaza vicerrectorías como origen, en ambos niveles", () => {
-    const vice = [{ id: "VAC", nombre: "Vicerrectoría Académica", tipo: "vicerrectoria", campus: "INS", aprobado_en: "x" }];
-    const g = leerPedido(pedido({}, vice));
-    expect(g.ok).toBe(false);
-    if (!g.ok) expect(g.code).toBe("origen_no_permitido");
-    const c = leerPedido(pedido({ nivel: "campus" }, vice));
-    expect(c.ok).toBe(false);
+  it("vicerrectorías, decanaturas y oficinas son fuente en ambos niveles", () => {
+    const unidades = ["vicerrectoria", "programa", "oficina"].map((tipo) => ({ id: tipo, nombre: tipo, tipo, campus: "", aprobado_en: "x" }));
+    expect(leerPedido(pedido({}, unidades)).ok).toBe(true);
+    expect(leerPedido(pedido({ nivel: "campus" }, unidades)).ok).toBe(true);
   });
-  it("la rectoría de campus acepta programas y oficinas, no campus", () => {
-    const prog = [{ id: "FIN", nombre: "Ingeniería de Sistemas", tipo: "programa", campus: "CUC", aprobado_en: "x" }, { id: "BIE", nombre: "Bienestar", tipo: "oficina", campus: "CUC", aprobado_en: "x" }];
-    expect(leerPedido(pedido({ nivel: "campus" }, prog)).ok).toBe(true);
-    expect(leerPedido(pedido({ nivel: "campus" })).ok).toBe(false);
+  it("la rectoría de campus no consolida otras rectorías", () => {
+    const c = leerPedido(pedido({ nivel: "campus" }));
+    expect(!c.ok && c.code).toBe("origen_no_permitido");
   });
   it("sin informes aprobados no hay qué consolidar", () => {
     const r = leerPedido(pedido({}, []));
@@ -75,11 +71,11 @@ describe("motor por defecto", () => {
 });
 
 describe("prompt", () => {
-  it("pide atribuir al campus y nombra a Bucaramanga como sede; los programas en el nivel de campus", () => {
+  it("pide atribuir al campus y nombra a Bucaramanga como sede; las unidades en el nivel de campus", () => {
     const r = leerPedido(pedido());
     if (!r.ok) throw new Error("x");
     expect(mensajesSistema(r.pedido.datos, "general", "astra")).toMatch(/Bucaramanga es la sede de la Rectoría General/);
-    expect(mensajesSistema(r.pedido.datos, "campus", "rapido")).toMatch(/programas y las oficinas de su campus/);
+    expect(mensajesSistema(r.pedido.datos, "campus", "rapido")).toMatch(/vicerrectorías, decanaturas y oficinas asociadas/);
     const u = mensajesUsuario(r.pedido.datos);
     expect(u).toContain("Bucaramanga: 148");
   });
@@ -124,8 +120,8 @@ describe("manejador", () => {
     const h = crearManejador(deps());
     expect((await llamar(h, pedido(), "Bearer anon")).status).toBe(401);
     expect((await llamar(crearManejador(deps({ visible: async () => false })), pedido())).status).toBe(403);
-    const vice = [{ id: "VAC", nombre: "Vicerrectoría", tipo: "vicerrectoria", campus: "INS", aprobado_en: "x" }];
-    expect((await llamar(h, pedido({}, vice))).status).toBe(422);
+    // Una rectoría de campus no consolida otras rectorías.
+    expect((await llamar(h, pedido({ nivel: "campus" }))).status).toBe(422);
   });
   it("el modelo rápido funciona aunque Astra esté apagado; Astra apagado responde 503 si se pide", async () => {
     const h = crearManejador(deps());

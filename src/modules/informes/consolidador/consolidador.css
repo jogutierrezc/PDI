@@ -19,3 +19,6 @@
 .cons-sec details { width: 100%; }
 .cons-texto { width: 100%; resize: vertical; line-height: 1.6; }
 .cons-vista { white-space: pre-wrap; line-height: 1.6; max-width: 72ch; }
+.cons-previa { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.cons-previa input { margin-top: 4px; width: 18px; height: 18px; }
+.cons-banda { background: #fcefd3; border-radius: 8px; padding: 10px 14px; margin: 0; }

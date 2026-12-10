@@ -3,7 +3,8 @@
 
    Tres pasos: los informes que llegan, sus cifras con la procedencia de cada
    una, y la redacción con Pilo que se pasa al informe de la rectoría.
-   Los borradores viven en esta pantalla hasta que se pasan al informe.
+   Con la vista previa entran también los informes en borrador o en revisión.
+   Los textos de Pilo viven en esta pantalla hasta que se pasan al informe.
    ========================================================================== */
 
 import { Fragment, useState } from "react";
@@ -19,7 +20,9 @@ import {
   formatear,
   fusionar,
   indiceDe,
+  queEntran,
   seccionesDePilo,
+  tieneContenido,
   textoFinal,
   type CifraConsolidada,
   type Eleccion,
@@ -34,7 +37,7 @@ const PASOS: [Paso, string][] = [
   ["cifras", "2 · Cifras y su fuente"],
   ["redactar", "3 · Redactar con Pilo"],
 ];
-const TIPOS = { programa: "Programa o facultad", oficina: "Oficina", campus: "Rectoría de campus", sede: "Sede de la Rectoría General" };
+const TIPOS = { vicerrectoria: "Vicerrectoría", programa: "Decanatura o programa", oficina: "Oficina", campus: "Rectoría de campus", sede: "Sede de la Rectoría General" };
 
 export function Consolidador({ ciclo }: { ciclo: CicloRow }) {
   const lista = useConsolidadores(ciclo.id);
@@ -77,25 +80,41 @@ function Mesa({ informe, ciclo }: { informe: Informe; ciclo: CicloRow }) {
   const fuentes = useFuentesConsolidado(informe.instancia_id);
   const [paso, setPaso] = useState<Paso>("informes");
   const [elecciones, setElecciones] = useState<Record<string, Eleccion>>({});
-  const [borradores, setBorradores] = useState<Record<string, string>>({});
+  const [previa, setPrevia] = useState(false);
+  // Lo redactado en vista previa y lo redactado solo con lo aprobado no se mezclan.
+  const [oficiales, setOficiales] = useState<Record<string, string>>({});
+  const [preliminares, setPreliminares] = useState<Record<string, string>>({});
 
   if (fuentes.error) return <Aviso error={fuentes.error as Error} />;
   if (!fuentes.data) return <Cargando texto="Leyendo los informes…" />;
   const paquete = fuentes.data;
-  const cifras = consolidarCifras(paquete.fuentes, elecciones);
+  const cifras = consolidarCifras(paquete.fuentes, elecciones, previa);
   const ok = aprobadas(paquete.fuentes).length;
+  const entran = queEntran(paquete.fuentes, previa).length;
 
   return (
     <>
       <p className="inf-muted">
         {paquete.nivel === "general"
-          ? "La Rectoría General consolida lo aprobado por las rectorías de campus. Bucaramanga entra como su sede."
-          : "La rectoría de campus consolida lo aprobado por los programas y las oficinas de su campus."}{" "}
+          ? "La Rectoría General consolida las vicerrectorías, decanaturas y oficinas que le entregan, y las rectorías de campus."
+          : "La rectoría consolida los informes de las vicerrectorías, decanaturas y oficinas asociadas."}{" "}
         <b>
           {ok} de {paquete.fuentes.length}
         </b>{" "}
         informes aprobados.
       </p>
+      <label className="cons-previa">
+        <input type="checkbox" checked={previa} onChange={(e) => setPrevia(e.target.checked)} />
+        <span>
+          <b>Vista previa con borradores</b>
+          <span className="cons-sub">Incluye también lo que las unidades todavía no han enviado o está en revisión.</span>
+        </span>
+      </label>
+      {previa && (
+        <p className="cons-banda" role="status">
+          Vista previa: entran {entran} informes y {entran - ok} no están aprobados. Las cifras pueden cambiar.
+        </p>
+      )}
       <div className="cons-pasos" role="tablist" aria-label="Pasos del consolidador">
         {PASOS.map(([id, nombre]) => (
           <button key={id} type="button" role="tab" aria-selected={paso === id} className={`inf-btn${paso === id ? " inf-btn--pri" : ""}`} onClick={() => setPaso(id)}>
@@ -103,19 +122,30 @@ function Mesa({ informe, ciclo }: { informe: Informe; ciclo: CicloRow }) {
           </button>
         ))}
       </div>
-      {paso === "informes" && <Recibidos paquete={paquete} />}
+      {paso === "informes" && <Recibidos paquete={paquete} previa={previa} />}
       {paso === "cifras" && <Cifras cifras={cifras} elegir={(clave, e) => setElecciones((x) => ({ ...x, [clave]: e }))} />}
       {paso === "redactar" &&
-        (ok ? (
-          <Redactar informe={informe} ciclo={ciclo} paquete={paquete} cifras={cifras} borradores={borradores} setBorradores={setBorradores} />
+        (entran ? (
+          <Redactar
+            key={String(previa)}
+            informe={informe}
+            ciclo={ciclo}
+            paquete={paquete}
+            cifras={cifras}
+            previa={previa}
+            borradores={previa ? preliminares : oficiales}
+            setBorradores={previa ? setPreliminares : setOficiales}
+          />
         ) : (
-          <Vacio>Pilo redacta cuando haya al menos un informe aprobado.</Vacio>
+          <Vacio>
+            {previa ? "Ninguna unidad ha escrito todavía." : "Aún no hay informes aprobados. Active la vista previa para trabajar con los borradores."}
+          </Vacio>
         ))}
     </>
   );
 }
 
-function Recibidos({ paquete }: { paquete: Paquete }) {
+function Recibidos({ paquete, previa }: { paquete: Paquete; previa: boolean }) {
   if (!paquete.fuentes.length)
     return <Vacio>Ningún informe le llega todavía a esta rectoría. Revise en la estructura institucional de quién depende cada unidad.</Vacio>;
   return (
@@ -144,13 +174,13 @@ function Recibidos({ paquete }: { paquete: Paquete }) {
                 {f.estado === "ok" && f.aprobado_en && <span className="inf-muted"> {fmtFecha(f.aprobado_en)}</span>}
               </td>
               <td>
-                {f.estado === "ok" ? (
+                {f.estado === "ok" || (previa && tieneContenido(f)) ? (
                   <details>
                     <summary>Ver el texto literal</summary>
                     <pre>{indiceDe(f) || "El informe no tiene contenido escrito."}</pre>
                   </details>
                 ) : (
-                  <span className="inf-muted">No entra hasta que se apruebe</span>
+                  <span className="inf-muted">{tieneContenido(f) ? "No entra hasta que se apruebe (actívelo en la vista previa)" : "Todavía no ha escrito nada"}</span>
                 )}
               </td>
             </tr>
@@ -162,7 +192,7 @@ function Recibidos({ paquete }: { paquete: Paquete }) {
 }
 
 function Cifras({ cifras, elegir }: { cifras: CifraConsolidada[]; elegir: (clave: string, e: Eleccion) => void }) {
-  if (!cifras.length) return <Vacio>Los informes aprobados no traen cifras del catálogo. Pilo trabajará con lo que escribieron.</Vacio>;
+  if (!cifras.length) return <Vacio>Los informes que entran no traen cifras del catálogo. Pilo trabajará con lo que escribieron.</Vacio>;
   return (
     <div className="inf-card cons-tabla">
       <table>
@@ -228,6 +258,7 @@ function Redactar({
   ciclo,
   paquete,
   cifras,
+  previa,
   borradores,
   setBorradores,
 }: {
@@ -235,6 +266,7 @@ function Redactar({
   ciclo: CicloRow;
   paquete: Paquete;
   cifras: CifraConsolidada[];
+  previa: boolean;
   borradores: Record<string, string>;
   setBorradores: (f: (b: Record<string, string>) => Record<string, string>) => void;
 }) {
@@ -254,7 +286,7 @@ function Redactar({
     avisar(def.clave, "");
     try {
       const r = await redactarConsolidado(
-        { instancia_id: informe.instancia_id, nivel: paquete.nivel, datos: datosParaPilo(paquete, ciclo.anio, informe.plantilla, def, cifras) },
+        { instancia_id: informe.instancia_id, nivel: paquete.nivel, datos: datosParaPilo(paquete, ciclo.anio, informe.plantilla, def, cifras, previa) },
         { onStep: (s) => setAvance(s.label), onPart: (p) => setAvance(`Escribiendo: ${p.palabras} palabras`) },
       );
       setBorradores((b) => ({ ...b, [def.clave]: r.texto }));
@@ -289,6 +321,7 @@ function Redactar({
           <option value="reemplazar">Reemplazar</option>
         </select>
       </label>
+      {previa && <p className="inf-muted">Lo que redacte aquí usa información sin aprobar. Si lo pasa al informe, revíselo antes de enviarlo.</p>}
       {!editable && <p className="inf-muted">El informe ya se envió o el ciclo está cerrado: puede redactar y leer, pero no guardar.</p>}
       {secciones.map((def) => {
         const borrador = borradores[def.clave];

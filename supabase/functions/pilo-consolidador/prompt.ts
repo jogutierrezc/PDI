@@ -15,13 +15,13 @@ export const ETIQUETA: Record<Motor, string> = { rapido: "Pilo (modelo rápido)"
 const QUIEN: Record<NivelConsolidador, { que: string; fuentes: string; atribuir: string }> = {
   campus: {
     que: "una rectoría de campus",
-    fuentes: "los programas y las oficinas de su campus",
-    atribuir: "el programa u oficina que lo reportó (por ejemplo «Ingeniería de Sistemas», «Bienestar»)",
+    fuentes: "las vicerrectorías, decanaturas y oficinas asociadas a ella",
+    atribuir: "la vicerrectoría, decanatura u oficina que lo reportó",
   },
   general: {
     que: "la Rectoría General",
-    fuentes: "las rectorías de campus (Bucaramanga es la sede de la Rectoría General)",
-    atribuir: "el campus que lo reportó (Bucaramanga, Cúcuta o Valledupar)",
+    fuentes: "las vicerrectorías, decanaturas y oficinas que le entregan, y las rectorías de campus (Bucaramanga es la sede de la Rectoría General)",
+    atribuir: "la unidad o el campus que lo reportó",
   },
 };
 
@@ -39,8 +39,8 @@ export function mensajesSistema(d: DatosConsolidador, nivel: NivelConsolidador, 
     "2. Si una cifra tiene valor null o conflicto=true, NO la cites con token: di que el dato está pendiente (alguien no lo entregó o dos fuentes no coinciden y falta elegir la oficial).",
     `3. Cada afirmación dice de dónde viene: nombra ${q.atribuir}. Para un total, nombra quiénes aportaron y, si uno pesa mucho más que los demás, dilo. Si alguien no aportó un dato, dilo.`,
     "4. «indice_por_origen» es la lectura literal de cada informe aprobado (nada resumido). Es tu fuente de verdad para lo que no es una cifra: logros, retos, metas. Cítalo atribuyendo a su origen; si algo no está ahí, no existe.",
-    "5. «pendientes» son informes que aún no se aprueban: menciónalos como pendientes, sin suponer qué dirán.",
-    "6. No inventes hechos, causas, metas, nombres ni fechas. Las vicerrectorías no son fuente de este informe: si el índice menciona una, trátala como contexto, no como origen de una cifra.",
+    "5. «pendientes» es lo que aún no está aprobado: dilo como pendiente o preliminar, según lo indique cada línea, sin suponer qué falta.",
+    "6. No inventes hechos, causas, metas, nombres ni fechas.",
     "7. Estructura: lo más importante primero (el total y quién lo mueve), luego el detalle por origen, luego lo pendiente. " + ext,
     "8. Formato: párrafos separados por una línea en blanco, listas con «- ». Sin títulos ni markdown. Voz institucional en español de Colombia, sin relleno.",
     "9. Responde solo con el texto de la sección.",

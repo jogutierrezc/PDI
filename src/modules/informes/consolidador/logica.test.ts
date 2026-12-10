@@ -31,6 +31,13 @@ describe("consolidarCifras", () => {
     const [x] = consolidarCifras([fuente("a", [c("con", 10)]), fuente("b", [c("con", 99)], { estado: "sent" })]);
     expect(x.valor).toBe(10);
   });
+  it("la vista previa suma también los borradores", () => {
+    const fs = [fuente("a", [c("con", 10)]), fuente("b", [c("con", 5)], { estado: "draft" })];
+    expect(consolidarCifras(fs, {}, true)[0].valor).toBe(15);
+    const datos = datosParaPilo({ nivel: "campus", unidad: "Rectoría", fuentes: fs }, 2026, "C", seccionesDePilo("C")[0], consolidarCifras(fs, {}, true), true);
+    expect(datos.origenes).toHaveLength(2);
+    expect(datos.pendientes).toEqual(["Oficina b: información preliminar, informe sin aprobar"]);
+  });
   it("pregunta antes de sumar la misma cifra institucional repetida", () => {
     const fs = [fuente("a", [c("matric", 2000, "auto", "UDES en Cifras")]), fuente("b", [c("matric", 2000, "auto", "UDES en Cifras")])];
     expect(consolidarCifras(fs)[0]).toMatchObject({ valor: null, estado: "conflicto", repetido: 2000, suma: 4000 });
@@ -65,7 +72,7 @@ describe("pedido a Pilo", () => {
       const datos = datosParaPilo({ nivel, unidad: "Rectoría", fuentes }, 2026, plantilla, def, consolidarCifras(fuentes));
       const r = leerPedido({ instancia_id: "00000000-0000-4000-a000-000000000001", nivel, datos });
       expect(r.ok).toBe(true);
-      expect(datos.pendientes).toEqual(["Oficina b"]);
+      expect(datos.pendientes).toEqual(["Oficina b: sin entregar"]);
     }
   });
 });

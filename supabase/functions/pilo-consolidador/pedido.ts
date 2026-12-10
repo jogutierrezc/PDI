@@ -2,10 +2,10 @@
    Pilo consolidador · el pedido, validado (puro).
 
    Quién alimenta a quién (regla de la Universidad, no de este código):
-     · Rectoría de campus (nivel «campus», plantilla C)  ← programas/facultades y oficinas de SU campus.
-     · Rectoría General  (nivel «general», plantilla D)  ← las rectorías de campus. Bucaramanga es la sede de la
-       Rectoría General: su campus entra como «sede» (sus programas y oficinas ya vienen consolidados en ella).
-   Las vicerrectorías NO son fuente de ninguno de los dos: un origen de otro tipo se rechaza.
+     · Rectoría de campus (nivel «campus», plantilla C)  ← vicerrectorías, decanaturas/programas y oficinas
+       asociadas a ella.
+     · Rectoría General  (nivel «general», plantilla D)  ← las vicerrectorías, decanaturas y oficinas que le
+       entregan, y las rectorías de campus (Bucaramanga entra como «sede»).
    ========================================================================== */
 
 export const NIVELES = ["campus", "general"] as const;
@@ -15,8 +15,8 @@ export type Motor = (typeof MOTORES)[number];
 
 /** Tipos de origen permitidos por nivel. */
 export const ORIGENES_PERMITIDOS: Record<NivelConsolidador, readonly string[]> = {
-  campus: ["programa", "oficina"],
-  general: ["campus", "sede"],
+  campus: ["vicerrectoria", "programa", "oficina"],
+  general: ["vicerrectoria", "programa", "oficina", "campus", "sede"],
 };
 
 export const MAX_DATOS_BYTES = 2_000_000;
@@ -52,7 +52,7 @@ export interface DatosConsolidador {
   cifras: Cifra[];
   /** Índice literal de cada origen (lectura hoja por hoja, sin resumir; lo arma el código, no la IA). */
   indice: { origen: string; texto: string }[];
-  /** Informes que todavía no están aprobados: se dicen como pendientes, nunca se rellenan. */
+  /** Lo que todavía no está aprobado (sin entregar o preliminar): se dice así, nunca se rellena. */
   pendientes: string[];
 }
 
@@ -107,11 +107,10 @@ export function leerPedido(cuerpo: unknown): Lectura {
     const o = x as Record<string, unknown>;
     return { id: texto(o.id, 60), nombre: texto(o.nombre, 160), tipo: texto(o.tipo, 20), campus: texto(o.campus, 60), aprobado_en: texto(o.aprobado_en, 40) };
   }).filter((o) => o.id && o.nombre);
-  if (!origenes.length) return mal("No hay ningún informe aprobado que consolidar.", "sin_origenes", 422);
+  if (!origenes.length) return mal("No hay ningún informe que consolidar.", "sin_origenes", 422);
   const fuera = origenes.filter((o) => !ORIGENES_PERMITIDOS[nivel].includes(o.tipo));
   if (fuera.length) {
-    const quien = nivel === "campus" ? "la rectoría de campus consolida programas y oficinas de su campus" : "la Rectoría General consolida las rectorías de campus";
-    return mal(`Origen no permitido: ${fuera.slice(0, 3).map((o) => `«${o.nombre}» (${o.tipo})`).join(", ")}. ${quien[0].toUpperCase()}${quien.slice(1)}; las vicerrectorías no son fuente.`, "origen_no_permitido", 422);
+    return mal(`Origen no permitido: ${fuera.slice(0, 3).map((o) => `«${o.nombre}» (${o.tipo})`).join(", ")}. La rectoría de campus consolida vicerrectorías, decanaturas y oficinas; las rectorías de campus solo suben a la Rectoría General.`, "origen_no_permitido", 422);
   }
   const ids = new Set(origenes.map((o) => o.id));
   const cifras: Cifra[] = (Array.isArray(d.cifras) ? d.cifras : []).slice(0, 300).map((x) => {

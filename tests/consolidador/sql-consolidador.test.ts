@@ -1,5 +1,5 @@
-/* Migración 0309 (consolidador de rectorías): quién alimenta a quién, que de lo
-   no aprobado no sale contenido y que un ajeno no consolida. */
+/* Migración 0309 (consolidador de rectorías): quién alimenta a quién, que los
+   borradores llegan marcados con su estado y que un ajeno no consolida. */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { errorOf, type Query, type TestDb } from "../db/harness";
@@ -34,19 +34,20 @@ beforeAll(async () => {
 afterAll(async () => t?.close());
 
 describe("0309 · consolidador", () => {
-  it("de un informe sin aprobar solo salen el nombre y el estado", async () => {
+  it("un borrador llega con su contenido y marcado como borrador", async () => {
     const p = await t.asUser(P.rector, (q) => fuentes(q, rect));
     expect(p.nivel).toBe("campus");
     expect(p.fuentes).toHaveLength(1);
-    expect(p.fuentes[0]).toMatchObject({ tipo: "programa", estado: "draft", secciones: [], cifras: [] });
-  });
-
-  it("lo aprobado entra con sus secciones y cifras", async () => {
-    await t.q("update public.informe_instancias set estado = 'ok' where id = $1", [fac]);
-    const p = await t.asUser(P.rector, (q) => fuentes(q, rect));
-    expect(p.fuentes[0].estado).toBe("ok");
+    expect(p.fuentes[0]).toMatchObject({ tipo: "programa", estado: "draft" });
     expect(p.fuentes[0].secciones).toHaveLength(1);
     expect(p.fuentes[0].cifras).toMatchObject([{ clave: "ejec", valor: 91 }]);
+  });
+
+  it("una vicerrectoría que le entrega a la rectoría es fuente", async () => {
+    const vice = "00000000-0000-4000-b000-000000000002";
+    await t.q("insert into public.informe_instancias (ciclo_id, unit_id, plantilla, destino) values ($1, $2, 'B', $3)", [ciclo, vice, U.rectoria]);
+    const p = await t.asUser(P.rector, (q) => fuentes(q, rect));
+    expect(p.fuentes.map((f) => f.tipo).sort()).toEqual(["programa", "vicerrectoria"]);
   });
 
   it("la rectoría ve su consolidador; un ajeno no", async () => {

@@ -5,13 +5,13 @@
 -- Idempotente. No cambia tablas ni políticas: agrega dos funciones de lectura.
 --
 -- Quién alimenta a quién:
---   · Rectoría de campus (plantilla C): los informes de programas, facultades y oficinas
---     que le entregan (destino) o que son de su campus.
---   · Rectoría General (plantilla D): los informes de las rectorías de campus
---     (plantilla C). El de Bucaramanga entra como su sede.
---   Las vicerrectorías no son fuente de ninguna de las dos.
+--   · Rectoría de campus (plantilla C): las vicerrectorías, decanaturas y oficinas que
+--     le entregan (destino) o que son de su campus.
+--   · Rectoría General (plantilla D): las que le entregan a ella, y los informes de las
+--     rectorías de campus (plantilla C). El de Bucaramanga entra como su sede.
 --
--- Quien consolida ve el contenido SOLO de lo aprobado; de lo demás, nombre y estado.
+-- Quien consolida ve también lo que está en borrador o en revisión, para armar una
+-- vista previa; la pantalla separa eso de lo aprobado.
 -- =============================================================================
 
 -- 1. Los informes de rectoría que la persona puede consolidar en un ciclo.
@@ -68,8 +68,9 @@ begin
                'unit_id', h.unit_id,
                'nombre', u.name,
                'tipo', case
-                         when v_nivel = 'general' then
+                         when h.plantilla = 'C' then
                            case when cp.slug = 'bucaramanga' or u.name ilike '%bucaramanga%' then 'sede' else 'campus' end
+                         when u.kind::text = 'vicerrectoria' or u.name ilike 'vicerrector%' then 'vicerrectoria'
                          when u.kind::text in ('programa', 'facultad') then 'programa'
                          else 'oficina'
                        end,
@@ -77,11 +78,11 @@ begin
                'plantilla', h.plantilla,
                'estado', h.estado,
                'aprobado_en', h.aprobado_en,
-               'secciones', case when h.estado <> 'ok' then '[]'::jsonb else coalesce((
+               'secciones', coalesce((
                    select jsonb_agg(jsonb_build_object('clave', s.clave, 'contenido', s.contenido) order by s.orden)
                      from public.informe_secciones s
-                    where s.instancia_id = h.id), '[]'::jsonb) end,
-               'cifras', case when h.estado <> 'ok' then '[]'::jsonb else coalesce((
+                    where s.instancia_id = h.id), '[]'::jsonb),
+               'cifras', coalesce((
                    select jsonb_agg(jsonb_build_object(
                             'clave', c.clave,
                             'etiqueta', c.etiqueta,
@@ -91,7 +92,7 @@ begin
                             'valor', coalesce(c.foto_valor, c.valor, c.visto)
                           ) order by c.clave)
                      from public.informe_cifras c
-                    where c.instancia_id = h.id and c.incluida), '[]'::jsonb) end
+                    where c.instancia_id = h.id and c.incluida), '[]'::jsonb)
              ) as fila
         from public.informe_instancias h
         join public.units u on u.id = h.unit_id
@@ -99,10 +100,8 @@ begin
        where h.ciclo_id = inst.ciclo_id
          and h.id <> inst.id
          and case
-               when v_nivel = 'general' then h.plantilla = 'C'
+               when v_nivel = 'general' then h.plantilla = 'C' or (h.plantilla <> 'D' and h.destino = inst.unit_id)
                else h.plantilla not in ('C', 'D')
-                    and u.kind::text <> 'vicerrectoria'
-                    and u.name not ilike 'vicerrector%'
                     and (h.destino = inst.unit_id
                          or (inst.campus_id is not null and u.campus_id = inst.campus_id))
              end

@@ -25,7 +25,7 @@ export interface Fuente {
   instancia_id: string;
   unit_id: string;
   nombre: string;
-  tipo: "programa" | "oficina" | "campus" | "sede";
+  tipo: "vicerrectoria" | "programa" | "oficina" | "campus" | "sede";
   campus: string;
   plantilla: string;
   estado: "draft" | "sent" | "ok" | "back";
@@ -68,15 +68,21 @@ export interface CifraConsolidada {
 
 export const aprobadas = (fuentes: Fuente[]) => fuentes.filter((f) => f.estado === "ok");
 
+/** ¿La unidad ya escribió o cargó algo? */
+export const tieneContenido = (f: Fuente) => f.cifras.length > 0 || f.secciones.length > 0;
+
+/** Lo que entra al consolidado: lo aprobado y, en la vista previa, también lo que va en borrador o en revisión. */
+export const queEntran = (fuentes: Fuente[], previa = false) => fuentes.filter((f) => f.estado === "ok" || (previa && tieneContenido(f)));
+
 const redondear = (n: number) => Math.round(n * 100) / 100;
 
 /** Porcentajes y promedios no se suman. */
 const reglaDe = (clave: string, unidad: string): "suma" | "promedio" => (unidad.includes("%") || clave === "tyt" || clave === "eval" ? "promedio" : "suma");
 
-export function consolidarCifras(fuentes: Fuente[], elecciones: Record<string, Eleccion> = {}): CifraConsolidada[] {
+export function consolidarCifras(fuentes: Fuente[], elecciones: Record<string, Eleccion> = {}, previa = false): CifraConsolidada[] {
   const salida: CifraConsolidada[] = [];
   for (const def of CIFRAS) {
-    const crudos = aprobadas(fuentes).flatMap((f) =>
+    const crudos = queEntran(fuentes, previa).flatMap((f) =>
       f.cifras.filter((c) => c.clave === def.clave).map((c) => ({ f, c, valor: c.valor === null ? null : Number(c.valor) })),
     );
     if (!crudos.length) continue;
@@ -163,14 +169,14 @@ export function indiceDe(f: Fuente): string {
 /** Las secciones que Pilo redacta: las de texto y las que consolidan por función. */
 export const seccionesDePilo = (plantilla: string): SeccionDef[] => plantillaDe(plantilla).secciones.filter((s) => s.tipo === "narr" || s.consolida);
 
-export function datosParaPilo(p: Paquete, anio: number, plantilla: string, def: SeccionDef, cifras: CifraConsolidada[]) {
-  const ok = aprobadas(p.fuentes);
+export function datosParaPilo(p: Paquete, anio: number, plantilla: string, def: SeccionDef, cifras: CifraConsolidada[], previa = false) {
+  const dentro = queEntran(p.fuentes, previa);
   return {
     unidad: p.unidad,
     anio,
     plantilla,
     seccion: { clave: def.clave, titulo: def.titulo, tipo: def.tipo, funciones: def.dims ?? [], extension: def.extension },
-    origenes: ok.map((f) => ({ id: f.instancia_id, nombre: f.nombre, tipo: f.tipo, campus: f.campus, aprobado_en: f.aprobado_en ?? "" })),
+    origenes: dentro.map((f) => ({ id: f.instancia_id, nombre: f.nombre, tipo: f.tipo, campus: f.campus, aprobado_en: f.aprobado_en ?? "" })),
     cifras: cifras.map((c) => ({
       clave: c.clave,
       nombre: c.nombre,
@@ -181,8 +187,11 @@ export function datosParaPilo(p: Paquete, anio: number, plantilla: string, def: 
       conflicto: c.conflicto,
       aportes: c.aportes.map((a) => ({ origen: a.origen, valor: a.valor })),
     })),
-    indice: ok.map((f) => ({ origen: f.instancia_id, texto: indiceDe(f).slice(0, 40_000) })).filter((i) => i.texto),
-    pendientes: p.fuentes.filter((f) => f.estado !== "ok").map((f) => f.nombre),
+    indice: dentro.map((f) => ({ origen: f.instancia_id, texto: indiceDe(f).slice(0, 40_000) })).filter((i) => i.texto),
+    pendientes: [
+      ...dentro.filter((f) => f.estado !== "ok").map((f) => `${f.nombre}: información preliminar, informe sin aprobar`),
+      ...p.fuentes.filter((f) => !dentro.includes(f)).map((f) => `${f.nombre}: sin entregar`),
+    ],
   };
 }
 

@@ -1,10 +1,9 @@
 /* =============================================================================
    Edge Function · pilo-consolidador   (módulo aparte: no engorda pilo-compilador ni pilo-ia)
 
-   Consolida los informes aprobados de un nivel y redacta UNA sección:
-     · nivel «campus»  (plantilla C): lee programas y oficinas de su campus.
-     · nivel «general» (plantilla D): lee las rectorías de campus (Bucaramanga = sede de la Rectoría General).
-   Las vicerrectorías no son fuente de ninguno (origen_no_permitido).
+   Consolida los informes de un nivel (aprobados o, en vista previa, en borrador) y redacta UNA sección:
+     · nivel «campus»  (plantilla C): vicerrectorías, decanaturas y oficinas asociadas.
+     · nivel «general» (plantilla D): lo anterior que le entregue, más las rectorías de campus.
 
      POST { instancia_id, nivel: campus|general, motor?: rapido|astra, investigacion?, instruccion?, datos }
      → SSE:  step · thinking · part · done {seccion,nivel,texto,partes,palabras,usados,no_verificado,origenes_citados,

@@ -7,7 +7,7 @@
    nombre. Módulo puro: sin React ni Supabase.
    ========================================================================== */
 
-import { ANNUAL_RULE_LABEL, cutCode, cutCodeLabel } from "./terms";
+import { ALL_YEARS, ANNUAL_RULE_LABEL, cutCode, cutCodeLabel } from "./terms";
 import type { AnnualRule } from "./terms";
 import type { Report } from "./types";
 
@@ -122,6 +122,7 @@ export function reportedSpan(report: Pick<Report, "indicators">): { first: numbe
   for (const indicator of report.indicators) {
     const withTerms = new Set<number>();
     for (const [year, byTerm] of Object.entries(indicator.terms ?? {})) {
+      if (Number(year) === ALL_YEARS) continue;
       for (const term of ["A", "B"] as const) {
         if (filled(byTerm?.[term])) {
           seen(cutCode(Number(year), term));
@@ -131,7 +132,8 @@ export function reportedSpan(report: Pick<Report, "indicators">): { first: numbe
     }
     // Lo que solo se reporta por año cuenta como el año entero.
     for (const [year, byCampus] of Object.entries(indicator.values ?? {})) {
-      if (!withTerms.has(Number(year)) && filled(byCampus)) {
+      // La clave de «todo el periodo» agrupa los demás años: no es un corte.
+      if (Number(year) !== ALL_YEARS && !withTerms.has(Number(year)) && filled(byCampus)) {
         seen(cutCode(Number(year), "A"));
         seen(cutCode(Number(year), "B"));
       }
@@ -141,17 +143,16 @@ export function reportedSpan(report: Pick<Report, "indicators">): { first: numbe
 }
 
 /**
- * Cobertura del informe: el periodo que se configuró y hasta dónde llegan las
- * cifras reportadas. Si no coinciden, lo dice: lo que falta no es un cero.
+ * Cobertura del informe: va hasta donde llegan las cifras cargadas. Si el
+ * periodo configurado es más amplio, aclara que lo que falta no es un cero.
  */
 export function coverageText(period: { startYear: number; endYear: number } | undefined, report: Pick<Report, "indicators">): string | undefined {
   const span = reportedSpan(report);
   if (!span) return undefined;
-  const reported = `${cutCodeLabel(span.first)} a ${cutCodeLabel(span.last)}`;
-  if (!period) return `Cifras reportadas de ${reported}.`;
-  const configured = `${cutCodeLabel(cutCode(period.startYear, "A"))} a ${cutCodeLabel(cutCode(period.endYear, "B"))}`;
+  if (!period) return `Cifras reportadas de ${cutCodeLabel(span.first)} a ${cutCodeLabel(span.last)}.`;
+  const covered = `El periodo del informe va de ${cutCodeLabel(span.first)} a ${cutCodeLabel(span.last)}.`;
   const complete = span.first <= cutCode(period.startYear, "A") && span.last >= cutCode(period.endYear, "B");
   return complete
-    ? `Cifras reportadas de ${reported}.`
-    : `El periodo del informe va de ${configured}, pero solo hay cifras reportadas de ${reported}. Lo que queda fuera aún no ha sido reportado: no significa cero.`;
+    ? covered
+    : `${covered} Lo que queda fuera aún no ha sido reportado: no significa cero y puede ser actualizado por las dependencias encargadas.`;
 }

@@ -864,7 +864,7 @@ function CuerpoSeccion({
                 <Tag auto />
                 <span className="inf-src">Aportes aprobados de las unidades</span>
               </div>
-              <p className="inf-muted">Los aportes aprobados de las unidades que le entregan llegarán aquí con el Consolidador (próxima fase).</p>
+              <p className="inf-muted">Los aportes aprobados de las unidades que le entregan se reúnen en la pestaña Consolidador.</p>
             </div>
           )}
           <div className="inf-blk">

@@ -1,0 +1,21 @@
+/* Consolidador de rectorías: usa las piezas de informes.css; aquí solo la distribución y las tablas. */
+.cons { display: grid; gap: 16px; }
+.cons-elegir { display: grid; gap: 4px; max-width: 420px; }
+.cons-pasos { display: flex; flex-wrap: wrap; gap: 8px; }
+.cons-tabla { overflow-x: auto; }
+.cons-tabla table { width: 100%; border-collapse: collapse; }
+.cons-tabla th,
+.cons-tabla td { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid rgb(13 40 84 / 0.12); }
+.cons-tabla th { font-size: 0.8rem; font-weight: 700; }
+.cons-tabla tr:last-child td { border-bottom: 0; }
+.cons-tabla pre { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 0.8rem; margin: 8px 0 0; }
+.cons-tabla .cons-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cons-sub { display: block; font-size: 0.8rem; opacity: 0.7; }
+.cons-aportes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cons-aportes li { display: flex; justify-content: space-between; gap: 16px; }
+.cons-aviso td { background: #fcefd3; }
+.cons-sec { display: grid; gap: 10px; justify-items: start; }
+.cons-sec__cab { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; width: 100%; }
+.cons-sec details { width: 100%; }
+.cons-texto { width: 100%; resize: vertical; line-height: 1.6; }
+.cons-vista { white-space: pre-wrap; line-height: 1.6; max-width: 72ch; }

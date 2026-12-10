@@ -131,7 +131,7 @@ Ejemplos de catálogo: `('matric','Matrícula total','auto','{"indicador":"matri
 - `listo` de cada sección lo calcula `validacion.ts` y el editor lo sincroniza aunque nadie escriba (p. ej. «Anexos» o una sección sin cifras que justificar).
 - La nota de devolución va en `nota_revision` con una línea por sección («§s3 · Título: nota», `estados.ts`) y, además, una fila por sección en `informe_revisiones`.
 - Datos propios: clave `propio_<seccion>_<base36>`, `fuente_tipo` `manual`.
-- Pendiente (próxima fase): Consolidador (`informe_consolidado`, editar `destino`), acción `mejorar` de Pilo.
+- Pendiente (próxima fase): acción `mejorar` de Pilo.
 
 ## Roles que escriben informes (0169)
 
@@ -179,7 +179,7 @@ Quien no gestiona solo tiene **Mi informe** y la **Vista del informe**, del info
 
 **Qué cambia en la base.** `informe_actor`, `informe_can_view`, `informe_instancia_visible/abierta`, `informe_abrir`, `informe_reabrir_si_devuelto`, `informe_consolidado`, las políticas de ciclos, requisitos, fuentes, instancias, revisiones, ejemplos, aprendizaje y perfiles, y los buckets `informe-anexos` e `informe-portadas` usan `informe_gestiona()` donde decían `has_role_at_least('planeacion')`. Las funciones `pilo-informes` e `informe-plan` preguntan a la base con la sesión de la persona (`informe_gestiona`, `has_screen`, `informe_actor`). En `pilo-informes`, `aprender`, `ingerir`, `corpus` y `estado` son solo de gestión; `redactar` sigue siendo de quien diligencia el informe; `mejorar`, de quien diligencia alguno.
 
-**Consolidador.** Por ahora es solo de gestión: hoy es una pantalla de próxima fase. Cuando se construya, las rectorías (plantillas C y D) lo recibirán con su propia regla en la base, no con la capacidad.
+**Consolidador** (`consolidador/`, migración 0309, función `pilo-consolidador`). Lo usa quien gestiona y cada rectoría sobre su propio informe (`informe_consolidadores`). La rectoría de campus (C) lee los programas, facultades y oficinas que le entregan o son de su campus; la Rectoría General (D) lee las rectorías de campus. Las vicerrectorías no son fuente. Solo sale el contenido de lo aprobado. Despliegue: `bash supabase/actualizar-consolidador.sh`.
 
 **Relleno de los roles existentes.** `informe_gestion` nace en falso. Solo se activó, una vez, en los roles de fábrica (`all_screens` y capacidad Planeación o Administración). Los roles **personalizados** que daban gestión por su capacidad la pierden hasta que el administrador abra el rol en Usuarios y roles, marque **Editar** en Informes de gestión y lo guarde. Al marcar Editar el rol se guarda sin papel por unidad (`informe_level` en `none`), porque gestionar ya incluye todas. Quien no tiene rol de acceso no cambia.
 

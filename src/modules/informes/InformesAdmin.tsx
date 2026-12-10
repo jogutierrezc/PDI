@@ -5,12 +5,11 @@
      (sin sección)   quien gestiona (0192): el tablero del ciclo; el resto: su informe
      mi-informe      el editor (?unidad=<id>&s=<n>)
      revision        los informes enviados; Planeación y el destino los devuelven (?informe=<id>)
-     consolidador    próxima fase
+     consolidador    las rectorías reúnen lo aprobado y Pilo lo redacta (?informe=<id>)
      capacitacion    Planeación capacita a Pilo con los informes de 2025
-   Tablero, revisión, consolidador y capacitación son solo de quien gestiona (puedeGestionarInformes,
+   Tablero, revisión y capacitación son solo de quien gestiona (puedeGestionarInformes,
    espejo de informe_gestiona()); quien no, solo tiene Mi informe y la Vista del informe.
-   El consolidador es de gestión por ahora: las rectorías (plantillas C y D) lo recibirán cuando se
-   construya, con su propia regla en la base.
+   El consolidador es además de las rectorías (plantillas C y D), según informe_consolidadores (0309).
      vista           Vista Carta y PDF (?unidad=<id>): el informe como saldrá en papel
    ?anio=<n> elige el ciclo (por defecto, el abierto o el más reciente).
    ========================================================================== */
@@ -21,8 +20,10 @@ import { useAuth } from "../../lib/auth";
 import { AdminRail, AdminRailTab, AdminShell } from "../admin/components/AdminShell";
 import { useCiclos, useInstancias, useMisDestinos, useRequisitos } from "./datos";
 import { useEstructuras } from "./mejoras-datos";
+import { Consolidador } from "./consolidador/Consolidador";
+import { useConsolidadores } from "./consolidador/datos";
 import { Capacitacion } from "./ui/Capacitacion";
-import { Aviso, Cargando, ProximaFase, Vacio } from "./ui/comunes";
+import { Aviso, Cargando, Vacio } from "./ui/comunes";
 import { MiInforme } from "./ui/MiInforme";
 import { Estructuras } from "./ui/Estructuras";
 import { Revision } from "./ui/Revision";
@@ -39,14 +40,14 @@ import "./responsivo.css";
 
 const BASE = "/admin/informes-gestion";
 type Seccion = "tablero" | "mi-informe" | "revision" | "consolidador" | "capacitacion" | "estructuras" | "galeria" | "vista";
-const SOLO_GESTION: Seccion[] = ["tablero", "revision", "consolidador", "capacitacion", "estructuras"];
+const SOLO_GESTION: Seccion[] = ["tablero", "revision", "capacitacion", "estructuras"];
 const SECCIONES: Seccion[] = ["tablero", "mi-informe", "revision", "consolidador", "capacitacion", "estructuras", "galeria", "vista"];
 
 const TITULOS: Record<Seccion, [string, string]> = {
   tablero: ["Tablero del ciclo", "Estado por unidad, fecha límite, plantillas y qué cifras se justifican"],
   "mi-informe": ["Mi informe", "Las cifras de UDES en Cifras y del Plan de Desarrollo ya cargadas; usted escribe lo que solo su unidad puede decir"],
   revision: ["Revisión", "Los informes enviados quedan aprobados; Planeación y la unidad destino pueden devolverlos, con una nota por sección"],
-  consolidador: ["Consolidador", "Cada nivel recibe lo aprobado del nivel de abajo y decide qué entra"],
+  consolidador: ["Consolidador", "La rectoría reúne lo aprobado, con la fuente de cada cifra, y Pilo redacta su informe"],
   capacitacion: ["Capacitación de Pilo", "Los informes de 2025 le enseñan a Pilo cómo escribe cada unidad"],
   estructuras: ["Estructuras", "Las plantillas A–D y las estructuras propias, y qué oficinas puede usar cada una"],
   galeria: ["Galería de imágenes", "Las imágenes aprobadas que las unidades pueden elegir como fondo de su portada"],
@@ -83,7 +84,12 @@ function Pantalla() {
   const requisitos = useRequisitos(ciclo?.id);
   const instancias = useInstancias(gestiona ? ciclo?.id : undefined);
 
-  const sinAcceso = (seccion === "galeria" && !esAdmin) || (SOLO_GESTION.includes(seccion) && !gestiona && !(seccion === "revision" && (recibe || destinos.isPending)));
+  // Las rectorías entran al consolidador sin gestionar. Mientras carga la respuesta no se las redirige.
+  const consolidadores = useConsolidadores(ciclo?.id);
+  const consolida = gestiona || (consolidadores.data?.length ?? 0) > 0;
+  const sinConsolidador = seccion === "consolidador" && !consolida && !ciclos.isPending && (!ciclo || !consolidadores.isPending);
+
+  const sinAcceso = sinConsolidador || (seccion === "galeria" && !esAdmin) || (SOLO_GESTION.includes(seccion) && !gestiona && !(seccion === "revision" && (recibe || destinos.isPending)));
   if (!SECCIONES.includes(seccion) || sinAcceso) return <Navigate to={`${BASE}/mi-informe`} replace />;
 
   const porRevisar = instancias.data?.filter((i) => i.estado === "sent").length;
@@ -102,7 +108,7 @@ function Pantalla() {
           Revisión
         </AdminRailTab>
       )}
-      {gestiona && (
+      {consolida && (
         <AdminRailTab current={seccion === "consolidador"} to={`${BASE}/consolidador`}>
           Consolidador
         </AdminRailTab>
@@ -135,17 +141,7 @@ function Pantalla() {
 
   const fallo = [ciclos.error, requisitos.error].find((e): e is Error => e instanceof Error);
   let cuerpo: ReactNode;
-  if (seccion === "consolidador") {
-    cuerpo = (
-      <div data-guia="c-arbol" className="guia-zona">
-        <AyudaPilo zona="c-arbol" />
-        <ProximaFase titulo="El consolidador llega en la próxima fase">
-          Las rectorías de campus y la Rectoría General recibirán aquí las secciones aprobadas de las unidades que les entregan, por función sustantiva, y
-          decidirán qué entra en su informe. El aporte se cita; no se copia el texto.
-        </ProximaFase>
-      </div>
-    );
-  } else if (seccion === "capacitacion") {
+  if (seccion === "capacitacion") {
     cuerpo = <Capacitacion />;
   } else if (seccion === "galeria") {
     cuerpo = <GaleriaAdmin />;
@@ -170,6 +166,13 @@ function Pantalla() {
     );
   } else if (!ciclo) {
     cuerpo = <Vacio>Planeación todavía no abre el ciclo del informe de gestión.</Vacio>;
+  } else if (seccion === "consolidador") {
+    cuerpo = (
+      <div data-guia="c-arbol" className="guia-zona">
+        <AyudaPilo zona="c-arbol" />
+        <Consolidador ciclo={ciclo} />
+      </div>
+    );
   } else if (seccion === "revision") {
     cuerpo = <Revision ciclo={ciclo} requisitos={requisitos.data ?? []} />;
   } else if (seccion === "vista") {

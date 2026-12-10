@@ -46,8 +46,12 @@ describe("notas automáticas", () => {
   it("halla el primer y último corte con cifra", () => {
     expect(reportedSpan(report)).toEqual({ first: 20201, last: 20261 });
   });
+  it("no cuenta como corte la cifra agrupada de todo el periodo", () => {
+    const grouped = { indicators: [{ terms: { 2020: { A: { todos: 5 } } }, values: { 0: { todos: 5 } } }] } as never;
+    expect(reportedSpan(grouped)).toEqual({ first: 20201, last: 20201 });
+  });
   it("avisa cuando el periodo configurado es más largo que lo reportado", () => {
-    expect(coverageText({ startYear: 2020, endYear: 2026 }, report)).toMatch(/solo hay cifras reportadas de 2020-1 a 2026-1/);
+    expect(coverageText({ startYear: 2020, endYear: 2026 }, report)).toMatch(/^El periodo del informe va de 2020-1 a 2026-1\. Lo que queda fuera/);
     expect(coverageText({ startYear: 2020, endYear: 2026 }, { indicators: [] })).toBeUndefined();
   });
 });

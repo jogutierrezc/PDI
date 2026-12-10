@@ -52,7 +52,7 @@ export const PASOS: Paso[] = [
   { c: 4, z: "v-papel", v: "vista", t: "La vista en papel", x: "En cualquier momento puede ver el informe como saldrá en papel, en tamaño Carta o A4, y descargar el PDF oficial." },
   { c: 5, z: "t-head", v: "tablero", gestion: true, t: "Tablero del ciclo", x: "Planeación abre el ciclo del año, fija la fecha límite y el corte, y ve el estado de cada unidad. También decide qué cifras debe justificar cada plantilla, cuántos datos propios se permiten y si se exige fuente y pilar." },
   { c: 5, z: "r-detalle", v: "revision", gestion: true, t: "Revisión", x: "Los informes enviados ya están aprobados. Aquí los lee quien gestiona los informes y quien recibe los de otras unidades; cualquiera de los dos puede devolverlos para modificaciones, con al menos una nota, general o por sección." },
-  { c: 5, z: "c-arbol", v: "consolidador", gestion: true, t: "Consolidador", x: "Esta pantalla llega en la próxima fase. Las rectorías de campus y la Rectoría General recibirán aquí lo aprobado de las unidades que les entregan su informe, y decidirán qué entra en el suyo." },
+  { c: 5, z: "c-arbol", v: "consolidador", gestion: true, t: "Consolidador", x: "Las rectorías de campus y la Rectoría General reúnen aquí lo aprobado de las unidades que les entregan su informe, ven de dónde sale cada cifra y le piden a Pilo el borrador de cada sección." },
   { c: 5, z: "k-corpus", v: "capacitacion", gestion: true, t: "Capacitación de Pilo", x: "Aquí aprendo. Planeación me carga los informes de años anteriores y decide qué entra. De lo que se escribe ahora, aprendo cada informe cuando se envía. Nunca aprendo cifras: solo el estilo." },
 ];
 
@@ -69,7 +69,7 @@ export const AYUDAS: Record<string, { nombre: string; texto: string }> = {
   "t-req": { nombre: "qué cifras se justifican", texto: "Qué cifras debe justificar cada plantilla. Lo marcado como justificar queda bloqueado hasta que la unidad escriba la razón." },
   "r-cola": { nombre: "cola de revisión", texto: "Los informes enviados de las unidades, con filtro por enviados y devueltos." },
   "r-detalle": { nombre: "decisión de revisión", texto: "Quien gestiona o recibe el informe lo devuelve, con al menos una nota general o por sección." },
-  "c-arbol": { nombre: "consolidación", texto: "El consolidador llega en la próxima fase: reunirá lo aprobado de las unidades que entregan su informe a este nivel." },
+  "c-arbol": { nombre: "consolidación", texto: "Reúne lo aprobado de las unidades que entregan su informe a esta rectoría. Revise las cifras, redacte con Pilo y pase el texto a su informe." },
   "k-corpus": { nombre: "capacitación de Pilo", texto: "Lo que Pilo aprendió de informes anteriores. Nunca aprende cifras, solo el estilo." },
   "v-papel": { nombre: "vista en papel", texto: "El informe como saldrá en papel, en Carta o A4. Aquí se descarga el PDF oficial." },
 };

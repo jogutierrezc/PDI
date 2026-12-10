@@ -207,9 +207,8 @@ describe("Informes Institucionales", () => {
     expect(html).toContain("mediana de 180 palabras");
   });
 
-  it("consolidador y vista A4 quedan para la próxima fase", () => {
+  it("vista A4 queda para la próxima fase", () => {
     preparar();
-    expect(page("/admin/informes-gestion/consolidador")).toContain("Próxima fase");
     expect(page("/admin/informes-gestion/vista")).toContain("Próxima fase");
   });
 

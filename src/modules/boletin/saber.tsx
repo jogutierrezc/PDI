@@ -341,7 +341,7 @@ export function saberUnits(
             rows={[
               { label: "Toda la UDES", strong: true, figures: all },
               ...campuses.map((campus) => ({ label: campus, figures: bySite(campus) })),
-              ...(scale ? [] : [{ label: "Promedio nacional", national: true, figures: all }]),
+              ...(scale || all.every((f) => f?.national == null) ? [] : [{ label: "Promedio nacional", national: true, figures: all }]),
             ]}
             competency={competency}
           />

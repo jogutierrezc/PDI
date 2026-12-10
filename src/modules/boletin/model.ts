@@ -173,8 +173,11 @@ export interface BulletinSettings {
   campus: CampusId;
   /** Omite indicadores y conjuntos sin cifras, e informes que se quedan vacíos. */
   skipEmpty: boolean;
-  /** Las tablas suman a los periodos la cifra del año (suma, promedio…) y la de todo el periodo. */
-  annualFigures: boolean;
+  /**
+   * La cifra del año (suma, promedio o último periodo) de lo que se reporta por
+   * periodo, en gráficas, tablas y titulares, y la columna de todo el periodo.
+   */
+  showAnnual: boolean;
   /** La hoja que junta la evolución de todos los rankings. Apagada de origen: no se imprime si no se pide. */
   rankingsEvolution: boolean;
   /** Diversidad, Equidad e Inclusión: capítulo propio o sección de Bienestar. */
@@ -232,6 +235,21 @@ export function defaultTexts(periodLabel: string, format: BulletinFormat = "comp
     backNote: "Las cifras de este boletín son las que cada oficina reporta a la Dirección de Planeación Institucional.",
     footer: "Boletín UDES en Cifras",
   };
+}
+
+
+/**
+ * El boletín muestra de un conjunto libre lo mismo que la ficha: un bloque
+ * oculto no se imprime, y un bloque que eligió una vista imprime solo esa.
+ * Un conjunto sin bloque propio, o que un bloque de tablas muestra, entra como
+ * siempre.
+ */
+function onSheet(report: Report, setId: string, viewKey: string): boolean {
+  const blocks = report.blocks ?? [];
+  if (blocks.some((b) => b.kind === "tablas_personalizadas" && b.visible && b.settings.tablas?.includes(setId))) return true;
+  const own = blocks.filter((b) => b.kind === "libre" && b.refKey === setId);
+  if (!own.length) return true;
+  return own.some((b) => b.visible && (!b.settings.view || b.settings.view === viewKey));
 }
 
 /** Claves de los conjuntos de un informe, en el orden de su ficha. */
@@ -293,15 +311,18 @@ export function datasetRefs(report: Report): { ref: string; title: string }[] {
   });
   // Aporte de los programas: una entrada por competencia con modelo y una de método, por prueba.
   aporteRefs(report).forEach(({ ref, title }) => add(ref, title));
-  // Conjuntos libres: una hoja por vista publicable.
-  freeRefs(report.freeSets).forEach(({ ref, title }) => add(ref, title));
+  // Conjuntos libres: una hoja por vista que la ficha muestra.
+  freeRefs(report.freeSets).forEach(({ ref, title }) => {
+    const [, setId, viewKey] = ref.split(":");
+    if (onSheet(report, setId, viewKey)) add(ref, title);
+  });
   // La tabla personalizada se selecciona como contenido propio del boletín.
   // Mantenerla disponible por sus filas capturadas, incluso si otra regla de
   // validez de gráficas del conjunto no aplica a una tabla.
   for (const set of report.freeSets ?? []) {
     if (!set.rows.length) continue;
     for (const view of set.views) {
-      if (isCustomView(view)) add(freeRef(set, view), freeTitle(set, view));
+      if (isCustomView(view) && onSheet(report, set.id, view.key)) add(freeRef(set, view), freeTitle(set, view));
     }
   }
   report.breakdowns.forEach((b) => add(`desglose:${b.id}`, b.title));
@@ -408,8 +429,9 @@ export function normalizeSettings(
     cut,
     campus,
     skipEmpty: saved.skipEmpty ?? true,
-    // Las tablas llevan los periodos como se reportaron; la cifra anual se pide a mano.
-    annualFigures: saved.annualFigures ?? false,
+    // Todo sale por periodo, como se reportó; la cifra del año se pide a mano.
+    // Clave nueva a propósito: las plantillas ya guardadas arrancan apagadas.
+    showAnnual: saved.showAnnual ?? false,
     rankingsEvolution: saved.rankingsEvolution ?? false,
     deiPlacement: saved.deiPlacement === "bienestar" ? "bienestar" : "capitulo",
     reports,

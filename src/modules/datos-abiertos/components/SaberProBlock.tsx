@@ -90,9 +90,11 @@ function useSaberState(data: SaberProData) {
   const competency = SABER_COMPETENCIES.some((c) => c.key === rawCompetency) ? rawCompetency : "global";
   // Ámbito: UDES global (sin sede), el país o el campus Bucaramanga. «Nacional»
   // pisa los demás cortes: el país no tiene sedes, facultades ni programas.
-  const national = read("sp-ambito") === "nacional";
+  const hasNational = data.results.some((r) => r.scope === "nacional");
+  const national = hasNational && read("sp-ambito") === "nacional";
   const rawView = read("sp-vista") as SaberView;
-  const view = VIEWS.some((v) => v.value === rawView) && !(national && (rawView === "brecha" || rawView === "pais")) ? rawView : "niveles";
+  const compares = rawView === "brecha" || rawView === "pais";
+  const view = VIEWS.some((v) => v.value === rawView) && !(compares && (national || !hasNational)) ? rawView : "niveles";
 
   const campus = !national && catalog.campuses.includes(read("sp-sede")) ? read("sp-sede") : "";
   const faculties = catalog.faculties.filter((f) => !campus || f.programs.some((p) => p.campuses.includes(campus)));
@@ -159,7 +161,13 @@ export function SaberProBlock({ data, anchor, title, csv }: { data: SaberProData
   const filtered = Boolean(filter.campus || filter.faculty || filter.program);
   const hasBucaramanga = state.catalog.campuses.includes("Bucaramanga");
   const ambito = national ? "nacional" : filter.campus === "Bucaramanga" && !filter.faculty && !filter.program ? "bucaramanga" : filtered ? "otro" : "global";
-  const views = national ? VIEWS.filter((v) => v.value === "niveles" || v.value === "evolucion") : VIEWS;
+  // Sin filas del país (ocultas o no publicadas) no hay nada que comparar.
+  const hasNational = data.results.some((r) => r.scope === "nacional");
+  const views = national
+    ? VIEWS.filter((v) => v.value === "niveles" || v.value === "evolucion")
+    : hasNational
+      ? VIEWS
+      : VIEWS.filter((v) => v.value !== "brecha" && v.value !== "pais");
   const pickAmbito = (value: string) =>
     set({ "sp-ambito": value === "nacional" ? "nacional" : "", "sp-sede": value === "bucaramanga" ? "Bucaramanga" : "", "sp-facultad": "", "sp-programa": "" });
 
@@ -198,7 +206,7 @@ export function SaberProBlock({ data, anchor, title, csv }: { data: SaberProData
           <div className="od-saber__scope" role="radiogroup" aria-label="Ámbito de los resultados">
             {[
               { value: "global", label: "UDES Global" },
-              { value: "nacional", label: "Nacional" },
+              ...(hasNational ? [{ value: "nacional", label: "Nacional" }] : []),
               ...(hasBucaramanga ? [{ value: "bucaramanga", label: "Campus Bucaramanga" }] : []),
             ].map((o) => (
               <button key={o.value} type="button" role="radio" aria-checked={ambito === o.value} className="od-saber__scope-btn" onClick={() => pickAmbito(o.value)}>
@@ -333,7 +341,7 @@ export function SaberProBlock({ data, anchor, title, csv }: { data: SaberProData
           source="Saber 11 y Saber PRO (ICFES), cruce por estudiante agregado por programa"
           exportName={`saber-trayectoria-${competency}`}
         >
-          <SaberTrayectoria competency={competency} sede={state.campus} />
+          <SaberTrayectoria competency={competency} sede={state.campus} hidden={data.hiddenSites} />
         </ChartFrame>
 
         <SaberAporte test="pro" anchor={`${anchor}-aporte`} />

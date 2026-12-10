@@ -102,12 +102,12 @@ export function cutKindText(reporting: "periodo" | "anual" | undefined, rule?: A
 }
 
 /** La nota de tipo de corte del conjunto con la clave dada (indicadores y desgloses), si aplica. */
-export function cutKindOf(report: Report, key: string): string | undefined {
+export function cutKindOf(report: Report, key: string, withAnnual = true): string | undefined {
   const at = key.indexOf(":");
   const kind = key.slice(0, at);
   const id = key.slice(at + 1);
   const item = kind === "indicador" ? report.indicators.find((i) => i.id === id) : kind === "desglose" ? report.breakdowns.find((b) => b.id === id) : undefined;
-  return item ? cutKindText(item.reporting, item.annualRule) : undefined;
+  return item ? cutKindText(item.reporting, withAnnual ? item.annualRule : undefined) : undefined;
 }
 
 /** Primer y último corte (código año*10+periodo, o año) con alguna cifra en los indicadores del informe. */

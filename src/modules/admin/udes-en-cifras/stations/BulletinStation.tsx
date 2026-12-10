@@ -763,9 +763,9 @@ function ContentTab({ catalog, draft, setDraft }: { catalog: OpenDataCatalog; dr
           </span>
         </label>
         <label className="oda-inline-check admin-field--wide">
-          <input type="checkbox" checked={draft.annualFigures} onChange={(e) => setDraft({ ...draft, annualFigures: e.target.checked })} />
+          <input type="checkbox" checked={draft.showAnnual} onChange={(e) => setDraft({ ...draft, showAnnual: e.target.checked })} />
           <span>
-            Cifras anuales en las tablas <small>junto a los periodos 1 y 2, la cifra del año (suma, promedio o último periodo) y la de todo el periodo</small>
+            Mostrar la cifra del año <small>apagada, todo sale por periodo (2025-1, 2025-2); encendida, suma la cifra del año en gráficas, tablas y titulares</small>
           </span>
         </label>
         <label className="oda-inline-check admin-field--wide">

@@ -1409,6 +1409,8 @@ export interface OdReportBlockRow {
     tablas?: string[];
     /** Bloque Saber PRO: clave del conjunto que muestra (0031). */
     saberPro?: string;
+    /** Saber PRO: sedes que no se muestran en la ficha ni en el boletín; "nacional" oculta la comparación con el país. */
+    saberHidden?: string[];
     /** Bloque de conjunto libre: clave de la vista que muestra; sin ella, todas (0033). */
     view?: string;
     /** Bloque del Motor Beta: clave del conjunto Saber TyT (0035). */

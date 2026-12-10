@@ -309,6 +309,8 @@ export interface ReportBlock {
     tablas?: string[];
     /** Bloque Saber PRO: clave del conjunto. Sin ella, el primero del informe. */
     saberPro?: string;
+    /** Saber PRO: sedes que no se muestran en la ficha ni en el boletín; "nacional" oculta la comparación con el país. */
+    saberHidden?: string[];
     /** Bloque de conjunto libre: clave de la vista. Sin ella, todas las de la fuente. */
     view?: string;
     /** Bloque del Motor Beta: clave del conjunto. Sin ella, el primero del informe. */

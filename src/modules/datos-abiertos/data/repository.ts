@@ -78,7 +78,7 @@ import { annualFigure, periodText, TERMS } from "./terms";
 import { editionFromRow } from "./rankings";
 import type { RankingData } from "./rankings";
 import type { MedalBoard } from "./medals";
-import type { SaberProData } from "./saber-pro";
+import { withHiddenSites, type SaberProData } from "./saber-pro";
 import type { FreeSet } from "./free-sets";
 import type { SaberTytData } from "./saber-tyt";
 import { emptyAlpha } from "./saber-alpha";
@@ -360,7 +360,23 @@ function latestUpdate(first: string, others: (string | null | undefined)[]): str
   return others.reduce<string>((max, d) => (d && d > max ? d : max), first);
 }
 
-export function assembleCatalog(rows: OpenDataRows): OpenDataCatalog {
+/**
+ * Un conjunto marcado como oculto (0307) no sale en el portal ni en el boletín.
+ * Sus datos siguen en la base y en la intranet.
+ */
+function withoutHidden(rows: OpenDataRows): OpenDataRows {
+  const shown = <T,>(list: T[]) => list.filter((row) => !(row as { hidden?: boolean }).hidden);
+  return {
+    ...rows,
+    indicators: shown(rows.indicators),
+    breakdowns: shown(rows.breakdowns),
+    heatmaps: shown(rows.heatmaps),
+    ...(rows.freeSets ? { freeSets: shown(rows.freeSets) } : {}),
+  };
+}
+
+export function assembleCatalog(input: OpenDataRows): OpenDataCatalog {
+  const rows = withoutHidden(input);
   const { period } = rows;
   const years = Array.from({ length: period.end_year - period.start_year + 1 }, (_, i) => period.start_year + i);
   const slugOf = new Map(rows.campuses.map((c) => [c.campus_id, c.slug]));
@@ -791,7 +807,7 @@ export function assembleCatalog(rows: OpenDataRows): OpenDataCatalog {
       tables,
       rankings,
       medals,
-      saberPro,
+      saberPro: withHiddenSites(saberPro, blocks),
       freeSets,
       saberTyt,
       models,

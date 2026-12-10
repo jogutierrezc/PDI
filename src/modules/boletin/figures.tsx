@@ -404,6 +404,153 @@ export function StackedColumns({
   );
 }
 
+/* --- Circular ---------------------------------------------------------------- */
+
+export function PaperDonut({
+  items,
+  format,
+  reservedThreshold = 5,
+}: {
+  items: { label: string; value: number | null; reserved?: boolean }[];
+  format: ValueFormat;
+  reservedThreshold?: number;
+}) {
+  const total = items.reduce((sum, i) => sum + Math.max(0, i.value ?? 0), 0);
+  const R = 19;
+  const r = 11.5;
+  const cx = 21;
+  const row = items.length > 10 ? 3.8 : 5;
+  const height = Math.max(42, items.length * row + 4);
+  const cy = height / 2;
+  const at = (radius: number, a: number) => `${(cx + radius * Math.cos(a)).toFixed(2)} ${(cy + radius * Math.sin(a)).toFixed(2)}`;
+  let from = -Math.PI / 2;
+  const first = (height - items.length * row) / 2;
+  const share = (v: number) => `${formatValue((v / total) * 100, "decimal")} %`;
+  const text = (i: { value: number | null; reserved?: boolean }) =>
+    i.reserved ? `< ${reservedThreshold}` : i.value === null ? "—" : `${figure(i.value, format)}${total > 0 ? ` · ${share(i.value)}` : ""}`;
+  return (
+    <svg className="bol-chart" viewBox={`0 0 128 ${height}`} role="img" aria-label={items.map((i) => `${i.label}: ${text(i)}`).join(", ")}>
+      {total > 0 &&
+        items.map((item, index) => {
+          const v = Math.max(0, item.value ?? 0);
+          if (!v) return null;
+          // Una sola categoría es el círculo entero: un arco de 360° no se dibuja.
+          const to = from + Math.min(0.9999, v / total) * Math.PI * 2;
+          const large = to - from > Math.PI ? 1 : 0;
+          const d = `M${at(R, from)}A${R} ${R} 0 ${large} 1 ${at(R, to)}L${at(r, to)}A${r} ${r} 0 ${large} 0 ${at(r, from)}Z`;
+          from = to;
+          return <path key={item.label} d={d} style={{ fill: SERIES_COLORS[index % SERIES_COLORS.length] }} />;
+        })}
+      <text className="bol-chart__value" x={cx} y={cy} dy="0.9" textAnchor="middle">
+        {figure(total, format)}
+      </text>
+      {items.map((item, index) => {
+        const y = first + index * row + row / 2;
+        return (
+          <g key={item.label}>
+            <rect x={47} y={y - 1.2} width={2.4} height={2.4} style={{ fill: SERIES_COLORS[index % SERIES_COLORS.length] }} />
+            <text className="bol-chart__label" x={51} y={y} dy="0.9">
+              {item.label.length > 40 ? `${item.label.slice(0, 39)}…` : item.label}
+            </text>
+            <text className="bol-chart__value" x={128} y={y} dy="0.9" textAnchor="end">
+              {text(item)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* --- Barras con línea -------------------------------------------------------- */
+
+/**
+ * Una o varias series en barras y una en línea. Con `dual`, la línea tiene su
+ * propio eje a la derecha (dos categorías de tamaños distintos); sin él, todo
+ * comparte escala (periodos y cifra del año).
+ */
+export function BarsWithLine({
+  labels,
+  bars,
+  line,
+  format,
+  dual = false,
+  height = 40,
+  label,
+}: {
+  labels: string[];
+  bars: Series[];
+  line?: Series;
+  format: ValueFormat;
+  dual?: boolean;
+  height?: number;
+  label: string;
+}) {
+  const width = 130;
+  const numbers = (list: (number | null)[]) => list.filter((v): v is number => v !== null);
+  const barMax = Math.max(0, ...bars.flatMap((s) => numbers(s.values)), ...(!dual && line ? numbers(line.values) : []));
+  const left = niceScale(0, barMax, "entero");
+  const right = dual && line ? niceScale(0, Math.max(0, ...numbers(line.values)), "entero") : left;
+  const leftTop = left[left.length - 1] || 1;
+  const rightTop = right[right.length - 1] || 1;
+  const m = { left: 10, right: dual ? 10 : 2, top: 3, bottom: 6 };
+  const innerW = width - m.left - m.right;
+  const innerH = height - m.top - m.bottom;
+  const slot = innerW / Math.max(1, labels.length);
+  const barW = Math.min(8, (slot * 0.7) / Math.max(1, bars.length));
+  const cx = (i: number) => m.left + slot * i + slot / 2;
+  const y = (v: number, top: number) => m.top + innerH - (Math.max(0, v) / top) * innerH;
+  let pen = false;
+  const path = (line?.values ?? [])
+    .map((v, i) => {
+      if (v === null) {
+        pen = false;
+        return "";
+      }
+      const part = `${pen ? "L" : "M"}${cx(i).toFixed(2)} ${y(v, rightTop).toFixed(2)}`;
+      pen = true;
+      return part;
+    })
+    .join("");
+  return (
+    <svg className="bol-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+      {left.map((t) => (
+        <g key={t}>
+          <line className="bol-chart__grid" x1={m.left} x2={width - m.right} y1={y(t, leftTop)} y2={y(t, leftTop)} />
+          <text className="bol-chart__tick" x={m.left - 1.5} y={y(t, leftTop)} dy="0.9" textAnchor="end">
+            {tick(t, format)}
+          </text>
+        </g>
+      ))}
+      {dual &&
+        right.map((t) => (
+          <text key={`r-${t}`} className="bol-chart__tick" x={width - m.right + 1.5} y={y(t, rightTop)} dy="0.9">
+            {tick(t, format)}
+          </text>
+        ))}
+      {labels.map((period, i) => (
+        <g key={period}>
+          {bars.map((s, j) => {
+            const v = s.values[i];
+            if (v === null || v === undefined) return null;
+            const x = cx(i) - (barW * bars.length) / 2 + barW * j;
+            return <rect key={s.label} x={x} y={y(v, leftTop)} width={barW - 0.3} height={Math.max(0.2, y(0, leftTop) - y(v, leftTop))} style={{ fill: s.color }} />;
+          })}
+          <text className="bol-chart__year" x={cx(i)} y={height - 1.6} textAnchor="middle">
+            {period}
+          </text>
+        </g>
+      ))}
+      {line && (
+        <g style={{ "--c": line.color } as CSSProperties}>
+          <path className="bol-chart__line" d={path} />
+          {line.values.map((v, i) => (v === null ? null : <circle key={i} className="bol-chart__dot" cx={cx(i)} cy={y(v, rightTop)} r={0.75} />))}
+        </g>
+      )}
+    </svg>
+  );
+}
+
 export function SwatchLegend({ labels, colors = SERIES_COLORS }: { labels: string[]; colors?: string[] }) {
   return (
     <ul className="bol-legend">

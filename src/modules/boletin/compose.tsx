@@ -52,7 +52,7 @@ import type {
 import { DEPARTMENTS } from "../datos-abiertos/data/colombia-map";
 import { LeakyPipeline } from "../datos-abiertos/components/LeakyPipeline";
 import { COUNTRIES } from "../datos-abiertos/data/world-map";
-import { ChoroplethMap, DataTable, EvolutionChart, HBars, Legend, MapLegend, RankEvolutionChart, RankTrace, RowWindowContext, SERIES_COLORS, StackedColumns, SwatchLegend, TERM_COLORS, Trend, figure } from "./figures";
+import { BarsWithLine, ChoroplethMap, DataTable, EvolutionChart, HBars, Legend, MapLegend, PaperDonut, RankEvolutionChart, RankTrace, RowWindowContext, SERIES_COLORS, StackedColumns, SwatchLegend, TERM_COLORS, Trend, figure } from "./figures";
 import type { RankLine } from "./figures";
 import type { Series } from "./figures";
 import type { BulletinSettings, IndicatorShow } from "./model";
@@ -108,7 +108,7 @@ const NAMES: Record<string, string> = {
 
 const sites = (catalog: OpenDataCatalog): Campus[] => catalog.campuses.filter((c) => c.id !== "todas");
 const yearsOf = (catalog: OpenDataCatalog, own?: number[]) => (own?.length ? catalog.years.filter((y) => own.includes(y)) : catalog.years);
-const periodColumn = (settings: BulletinSettings) => settings.annualFigures && settings.cut === ALL_YEARS;
+const periodColumn = (settings: BulletinSettings) => settings.showAnnual && settings.cut === ALL_YEARS;
 const cutText = (cut: number) => (cut === ALL_YEARS ? `Periodo ${cutLabel(ALL_YEARS, null)}` : `Corte ${cut}`);
 
 /* --- Periodos académicos -------------------------------------------------------- */
@@ -180,18 +180,19 @@ function indicatorHasData(indicator: Indicator, catalog: OpenDataCatalog): boole
 }
 
 /**
- * La cifra que representa al indicador en un corte: la del año (o del periodo
- * agrupado) y, si falta, la del último periodo reportado de ese corte. Así un
- * año en curso (solo 2025-1) no se lee como "sin reportar".
+ * La cifra que representa al indicador en un corte. Si llega por periodo, es la
+ * del último periodo reportado; la del año (o del periodo agrupado) solo cuando
+ * se pide con «Mostrar la cifra del año», o si el corte no tiene periodos.
  */
-function figureAt(indicator: Indicator, catalog: OpenDataCatalog, cut: number, campus: string): { value: number | null; period?: PeriodCut } {
+function figureAt(indicator: Indicator, catalog: OpenDataCatalog, settings: BulletinSettings, campus: string): { value: number | null; period?: PeriodCut } {
+  const { cut } = settings;
   const value = valueOf(indicator, cut, campus);
-  if (value !== null || !reportsByTerm(indicator)) return { value };
+  if (!reportsByTerm(indicator) || (settings.showAnnual && value !== null)) return { value };
   const years = cut === ALL_YEARS ? yearsOf(catalog, indicator.years) : [cut];
   const last = periodCutsOf(years)
     .filter((p) => valueOf(indicator, p.year, campus, p.term) !== null)
     .pop();
-  return last ? { value: valueOf(indicator, last.year, campus, last.term), period: last } : { value: null };
+  return last ? { value: valueOf(indicator, last.year, campus, last.term), period: last } : { value };
 }
 
 /** Una categoría con cifra o reservada («< 5»): las dos existen; el vacío no. */
@@ -438,7 +439,7 @@ function IndicatorSheet({
   const byTerm = reportsByTerm(indicator);
   const only = onlyTermOf(indicator);
   const periods = byTerm ? periodCutsOf(years) : [];
-  const anchor = figureAt(indicator, catalog, cut, campus);
+  const anchor = figureAt(indicator, catalog, settings, campus);
   const value = anchor.value;
   const previous = cut === ALL_YEARS || anchor.period ? null : valueOf(indicator, cut - 1, campus);
   const change = changeBetween(indicator, value, previous);
@@ -458,9 +459,11 @@ function IndicatorSheet({
   const annualSeries = seriesOf((id) => years.map((y) => valueOf(indicator, y, id)));
   const periodSeries = byTerm ? seriesOf((id) => periods.map((p) => valueOf(indicator, p.year, id, p.term))) : [];
 
-  const campusItems = withData.map((c) => ({ label: c.name, value: figureAt(indicator, catalog, cut, c.id).value, strong: c.id === campus }));
+  const campusItems = withData.map((c) => ({ label: c.name, value: figureAt(indicator, catalog, settings, c.id).value, strong: c.id === campus }));
   const showCampus = !compact && show.campus && campusItems.some((i) => i.value !== null);
   const showEvolution = show.evolution && (annualSeries.length > 0 || periodSeries.length > 0) && (years.length > 1 || byTerm);
+  // Lo que llega por periodo solo dibuja el año si se pidió.
+  const yearly = !byTerm || settings.showAnnual;
   const campusCaption = `Por campus · ${cut === ALL_YEARS ? cutLabel(ALL_YEARS, null) : anchor.period?.label ?? cut}`;
 
   // Cifra del año con sus periodos. Con la regla "suma", los periodos se apilan
@@ -516,8 +519,8 @@ function IndicatorSheet({
         : indicator.reporting === "anual"
           ? "Se reporta por año."
           : null,
-    rule && byTerm ? `Año: ${ANNUAL_RULE_LABEL[rule].toLowerCase()}.` : null,
-    cut === ALL_YEARS ? (rule === "ultimo" ? "Periodo: último dato." : "Periodo: promedio anual.") : null,
+    rule && byTerm && yearly ? `Año: ${ANNUAL_RULE_LABEL[rule].toLowerCase()}.` : null,
+    cut === ALL_YEARS && yearly ? (rule === "ultimo" ? "Periodo: último dato." : "Periodo: promedio anual.") : null,
     indicator.aggregation === "reportado" ? "Total reportado aparte." : withData.length ? "Total: suma de campus." : null,
   ].filter(Boolean).join(" ");
 
@@ -555,7 +558,7 @@ function IndicatorSheet({
             ) : anchor.period ? (
               <>
                 {campusName} · periodo {anchor.period.label}
-                {cut !== ALL_YEARS && rule && rule !== "reportado" ? ` · la cifra del año (${RULE_SHORT[rule]}) aún no se completa` : ""}
+                {settings.showAnnual && cut !== ALL_YEARS && rule && rule !== "reportado" ? ` · la cifra del año (${RULE_SHORT[rule]}) aún no se completa` : ""}
               </>
             ) : cut === ALL_YEARS ? (
               <>{campusName} · {basis ?? "periodo completo"}</>
@@ -592,15 +595,15 @@ function IndicatorSheet({
           </figure>
         )}
 
-        {(showEvolution || showCampus) && (
-          <div className="bol-figures" data-single={!((showEvolution && showCampus) || (compact && byTerm && showEvolution)) || undefined}>
+        {((showEvolution && (yearly || compact)) || showCampus) && (
+          <div className="bol-figures" data-single={!((showEvolution && yearly && showCampus) || (compact && byTerm && showEvolution && (yearly || showCampus))) || undefined}>
             {showEvolution && compact && byTerm && periodSeries.length > 0 && (
               <figure>
                 <figcaption>Por periodo académico</figcaption>
-                <EvolutionChart years={periods.map((p) => p.label)} series={periodSeries} format={indicator.format} periodAxis highlight={cut === ALL_YEARS ? undefined : cut} width={74} height={24} label="Evolución por periodo académico" />
+                <EvolutionChart years={periods.map((p) => p.label)} series={periodSeries} format={indicator.format} periodAxis highlight={cut === ALL_YEARS ? undefined : cut} width={yearly || showCampus ? 74 : 130} height={24} label="Evolución por periodo académico" />
               </figure>
             )}
-            {showEvolution && (annualSeries.length > 0 || stacked) && (
+            {showEvolution && yearly && (annualSeries.length > 0 || stacked) && (
               <figure>
                 <figcaption>{byTerm && rule ? `Cifra del año · ${RULE_SHORT[rule]}` : only ? `Evolución · ${onlyTermText(only)}` : "Evolución por año"}</figcaption>
                 {annualFigure()}
@@ -609,7 +612,7 @@ function IndicatorSheet({
             {showCampus && (
               <figure>
                 <figcaption>{campusCaption}</figcaption>
-                <HBars items={campusItems} format={indicator.format} width={showEvolution ? 52 : 128} />
+                <HBars items={campusItems} format={indicator.format} width={showEvolution && (yearly || compact) ? 52 : 128} />
               </figure>
             )}
           </div>
@@ -622,9 +625,9 @@ function IndicatorSheet({
               years={years}
               format={indicator.format}
               highlightYear={cut === ALL_YEARS ? undefined : cut}
-              annual={settings.annualFigures}
+              annual={settings.showAnnual}
               grouped={grouped}
-              caption={rule && settings.annualFigures ? `Periodos 1 y 2 como se reportaron; en negrita, la cifra del año (${RULE_SHORT[rule]}).` : "Periodos 1 y 2 como se reportaron."}
+              caption={rule && settings.showAnnual ? `Periodos 1 y 2 como se reportaron; en negrita, la cifra del año (${RULE_SHORT[rule]}).` : "Periodos 1 y 2 como se reportaron."}
               rows={tableRows.map((row) => ({
                 label: row.label,
                 strong: row.strong,
@@ -696,7 +699,7 @@ function ChapterOpener({
                 </div>
               );
             }
-            const { value: v, period } = figureAt(indicator, catalog, settings.cut, settings.campus);
+            const { value: v, period } = figureAt(indicator, catalog, settings, settings.campus);
             return (
               <div key={indicator.id}>
                 <dt>{indicator.label}</dt>
@@ -819,7 +822,9 @@ function hideAnnualFor(report: Report): boolean {
 
 function breakdownViewFor(report: Report, id: string) {
   const prefs: Record<string, { view: BreakdownView; fixed?: boolean }> = {};
-  for (const block of report.blocks ?? []) Object.assign(prefs, block.settings?.breakdownViews ?? {});
+  // Los bloques visibles van al final: su elección manda sobre la de uno oculto.
+  const blocks = [...(report.blocks ?? [])].sort((a, b) => Number(a.visible) - Number(b.visible));
+  for (const block of blocks) Object.assign(prefs, block.settings?.breakdownViews ?? {});
   return breakdownViewOf(prefs, id);
 }
 
@@ -831,7 +836,8 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
   const byTerm = breakdownByTerm(b);
   const only = breakdownOnlyTerm(b);
   const threshold = b.reserveThreshold ?? 5;
-  const withPeriod = settings.cut === ALL_YEARS && itemsAt(b, ALL_YEARS).length > 0;
+  // Por periodo y sin pedir la cifra del año, tampoco su promedio: la hoja lee el último periodo.
+  const withPeriod = settings.cut === ALL_YEARS && itemsAt(b, ALL_YEARS).length > 0 && !(byTerm && hideAnnual && mode === "promedio");
   const key = withPeriod ? ALL_YEARS : years.includes(settings.cut) ? settings.cut : years[years.length - 1];
   const periods = byTerm ? periodCutsOf(years) : [];
   const termValue = (label: string, year: number, term: Term) => (b.terms?.[year]?.[term] ?? []).find((i) => i.label === label)?.value ?? null;
@@ -912,7 +918,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
   ];
 
   // La columna de todo el periodo solo va con las cifras anuales activas.
-  const groupedCol = withPeriod && settings.annualFigures;
+  const groupedCol = withPeriod && settings.showAnnual;
   const tableRows = labels.map((label) => ({
     label,
     cells: [
@@ -935,9 +941,9 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
       years={years}
       format={b.format}
       highlightYear={key === ALL_YEARS ? undefined : key}
-      annual={settings.annualFigures && !hideAnnual}
+      annual={!hideAnnual}
       grouped={groupedCol && !hideAnnual ? readHead : undefined}
-      caption={rule && settings.annualFigures && !hideAnnual ? `Periodos 1 y 2 como se reportaron; en negrita, la cifra del año (${RULE_SHORT[rule]}).` : "Periodos 1 y 2 como se reportaron."}
+      caption={rule && !hideAnnual ? `Periodos 1 y 2 como se reportaron; en negrita, la cifra del año (${RULE_SHORT[rule]}).` : "Periodos 1 y 2 como se reportaron."}
       rows={labels.map((label) => ({
         label,
         at: (year, term) => (term ? termValue(label, year, term) : yearValue(label, year)),
@@ -949,18 +955,106 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
   // Composición fijada en la intranet: sin periodos, las partes de cada año
   // apiladas a lo largo del periodo en vez de las barras de un solo corte.
   const wanted = pref?.view ?? b.defaultChart;
+  // Una gráfica elegida (en la ficha o en la captura) se imprime tal cual, con
+  // las mismas sustituciones que hace la web cuando no se puede dibujar.
+  // «circular» sin elección en la ficha es el valor de fábrica: no cuenta.
+  const asked = pref?.view ?? (b.defaultChart && b.defaultChart !== "circular" ? b.defaultChart : undefined);
+  const chosen: BreakdownView | undefined =
+    asked === undefined || !labels.length
+      ? undefined
+      : (asked === "circular" || asked === "composicion") && !parts
+        ? "barras"
+        : asked === "combinada" && !byTerm
+          ? "lineas"
+          : asked === "comparar" && labels.length < 2
+            ? "lineas"
+            : asked;
+  // La variación no es un reparto: se imprime como su tabla, igual que en la web.
+  const ownFigure = Boolean(chosen && chosen !== "barras" && !(chosen === "circular" && reading?.mode === "variacion"));
+  // Los cortes de las series: cada periodo con dato y, donde no hay periodos, el año.
+  const seriesCuts = years.flatMap((y) => {
+    const terms = byTerm ? TERMS.filter((t) => termItemsAt(b, y, t).length) : [];
+    return terms.length
+      ? terms.map((t) => ({ label: cutLabel(y, t), at: (label: string) => termValue(label, y, t) }))
+      : [{ label: only ? cutLabel(y, only) : String(y), at: (label: string) => yearValue(label, y) }];
+  });
+  const cutLabels = seriesCuts.map((c) => c.label);
+  const valuesOf = (label: string) => seriesCuts.map((c) => c.at(label));
+  const chosenFigure = (): ReactNode => {
+    if (chosen === "circular") {
+      return (
+        <figure>
+          <figcaption>{keyText} · {b.unit}</figcaption>
+          <PaperDonut items={barItems} format={b.format} reservedThreshold={threshold} />
+        </figure>
+      );
+    }
+    if (chosen === "composicion") {
+      return (
+        <figure>
+          <figcaption>{byTerm ? "Composición por periodo" : "Composición por año"} · {b.unit}</figcaption>
+          <StackedColumns periods={cutLabels} categories={labels} values={byCategory(cutLabels, (label, i) => seriesCuts[i].at(label))} format={b.format} periodAxis={byTerm} width={130} height={44} />
+          <SwatchLegend labels={labels} />
+        </figure>
+      );
+    }
+    if (chosen === "comparar") {
+      const [bar, line] = pair ?? [labels[0], labels[1]];
+      const barSeries = { label: bar, color: SERIES_COLORS[0], values: valuesOf(bar) };
+      const lineSerie = { label: line, color: SERIES_COLORS[1], values: valuesOf(line) };
+      return (
+        <figure>
+          <figcaption>{bar} en barras (eje izquierdo) · {line} en línea (eje derecho) · {b.unit}</figcaption>
+          <BarsWithLine labels={cutLabels} bars={[barSeries]} line={lineSerie} format={b.format} dual height={46} label={`${b.title}: ${bar} en barras y ${line} en línea`} />
+          <SwatchLegend labels={[bar, line]} />
+        </figure>
+      );
+    }
+    if (chosen === "combinada") {
+      // La web muestra una categoría a la vez; en papel van las primeras cuatro.
+      const shown = labels.slice(0, 4);
+      const term = (label: string, t: Term) => years.map((y) => termValue(label, y, t));
+      return (
+        <>
+          {shown.map((label) => (
+            <figure key={label}>
+              <figcaption>{label} · periodos en barras{hideAnnual ? "" : ", cifra del año en línea"} · {b.unit}</figcaption>
+              <BarsWithLine
+                labels={years.map(String)}
+                bars={TERMS.map((t, i) => ({ label: `Periodo ${i + 1}`, color: SERIES_COLORS[i], values: term(label, t) }))}
+                line={hideAnnual ? undefined : { label: "Cifra del año", color: SERIES_COLORS[3], values: years.map((y) => yearValue(label, y)) }}
+                format={b.format}
+                height={shown.length > 2 ? 28 : 36}
+                label={`${b.title}, ${label}`}
+              />
+            </figure>
+          ))}
+          <SwatchLegend labels={["Periodo 1", "Periodo 2", ...(hideAnnual ? [] : ["Cifra del año"])]} colors={[SERIES_COLORS[0], SERIES_COLORS[1], SERIES_COLORS[3]]} />
+        </>
+      );
+    }
+    return (
+      <figure>
+        <figcaption>{byTerm ? "Evolución por periodo" : "Evolución por año"} · {b.unit}</figcaption>
+        <EvolutionChart years={cutLabels} series={lineSeries(valuesOf)} format={b.format} periodAxis={byTerm} width={130} height={40} />
+        <SwatchLegend labels={labels} />
+      </figure>
+    );
+  };
   const composition = !reading && !byTerm && parts && chartable && years.length > 1 && wanted === "composicion";
   // Líneas (o una de las combinadas, que en papel son líneas): la evolución de cada categoría a lo largo de los años.
   const evolution = !reading && !byTerm && !composition && chartable && years.length > 1 && (wanted === "lineas" || wanted === "combinada" || wanted === "comparar");
   // Con periodos (1 y 2) las gráficas son por periodo y por año: la elegida decide su forma. Líneas (y las combinadas): líneas aunque
   // sean partes de un todo. Barras o circular elegidas a mano: las barras del corte, sin las series por periodo.
   const linesWanted = wanted === "lineas" || wanted === "combinada" || wanted === "comparar";
-  const barsChosen = pref?.view === "barras" || pref?.view === "circular";
+  const barsChosen = chosen === "barras" || chosen === "circular";
   const stackedTerm = parts && !linesWanted;
 
   const sheet = (
     <DatasetSheet title={b.title} source={b.source} notes={notes}>
-      {composition ? (
+      {ownFigure ? (
+        chosenFigure()
+      ) : composition ? (
         <figure>
           <figcaption>Composición por año · {b.unit}</figcaption>
           <StackedColumns
@@ -1021,7 +1115,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
           )}
         </p>
       )}
-      {byTerm && chartable && !barsChosen && (
+      {byTerm && chartable && !barsChosen && !ownFigure && (
         <figure>
           <figcaption>Por periodo académico · como se reportó · {b.unit}</figcaption>
           {stackedTerm ? (
@@ -1048,7 +1142,7 @@ function breakdownUnit(b: Breakdown, catalog: OpenDataCatalog, settings: Bulleti
           <SwatchLegend labels={labels} />
         </figure>
       )}
-      {byTerm && chartable && !barsChosen && !hideAnnual && (
+      {byTerm && chartable && !barsChosen && !ownFigure && !hideAnnual && (
         <figure>
           <figcaption>Cifra del año{rule ? ` · ${RULE_SHORT[rule]}` : ""}</figcaption>
           {stackedTerm ? (
@@ -1700,8 +1794,11 @@ function datasetHighlights(report: Report, entry: BulletinSettings["reports"][nu
       const b = report.breakdowns.find((x) => x.id === key);
       const years = b ? breakdownYears(b, catalog) : [];
       if (!b || !years.length) continue;
-      const at = settings.cut === ALL_YEARS && itemsAt(b, ALL_YEARS).length ? ALL_YEARS : years.includes(settings.cut) && itemsAt(b, settings.cut).length ? settings.cut : years.filter((y) => itemsAt(b, y).length).pop();
-      const lastTerm = at === undefined ? periodCutsOf(years).filter((p) => termItemsAt(b, p.year, p.term).length).pop() : undefined;
+      const inCut = settings.cut !== ALL_YEARS && years.includes(settings.cut) ? [settings.cut] : years;
+      // Por periodo y sin la cifra del año: se lee el último periodo del corte.
+      const preferred = !settings.showAnnual && breakdownByTerm(b) ? periodCutsOf(inCut).filter((p) => termItemsAt(b, p.year, p.term).length).pop() : undefined;
+      const at = preferred ? undefined : settings.cut === ALL_YEARS && itemsAt(b, ALL_YEARS).length ? ALL_YEARS : years.includes(settings.cut) && itemsAt(b, settings.cut).length ? settings.cut : years.filter((y) => itemsAt(b, y).length).pop();
+      const lastTerm = preferred ?? (at === undefined ? periodCutsOf(years).filter((p) => termItemsAt(b, p.year, p.term).length).pop() : undefined);
       const items = at !== undefined ? itemsAt(b, at) : lastTerm ? termItemsAt(b, lastTerm.year, lastTerm.term) : [];
       if (!items.length) continue;
       const top = items.slice().sort((a, c) => (c.value ?? 0) - (a.value ?? 0))[0];
@@ -1772,7 +1869,7 @@ function unitOf(indicator: Indicator) {
 /** Lectura de la cifra del corte: variación frente al año anterior o cómo salió del periodo. */
 function readingOf(indicator: Indicator, catalog: OpenDataCatalog, settings: BulletinSettings, campusName: string): ReactNode {
   const { cut, campus } = settings;
-  const { value, period } = figureAt(indicator, catalog, cut, campus);
+  const { value, period } = figureAt(indicator, catalog, settings, campus);
   if (value === null) return "Sin reportar";
   if (period) return `Periodo ${period.label}`;
   if (cut === ALL_YEARS) return periodBasisOf(indicator, campus) ?? "periodo completo";
@@ -1821,7 +1918,7 @@ function ExecutiveSummary({ items, catalog, settings }: { items: ExecutiveItem[]
                     </div>
                   );
                 }
-                const { value: v, period } = figureAt(indicator, catalog, settings.cut, settings.campus);
+                const { value: v, period } = figureAt(indicator, catalog, settings, settings.campus);
                 return (
                   <div key={indicator.id}>
                     <dt>{indicator.label}</dt>
@@ -1924,9 +2021,11 @@ function SummaryBoard({ item, catalog, settings }: { item: ExecutiveItem; catalo
                 </div>
               );
             }
-            const { value, period } = figureAt(indicator, catalog, settings.cut, settings.campus);
+            const { value, period } = figureAt(indicator, catalog, settings, settings.campus);
             const years = yearsOf(catalog, indicator.years);
-            const series = years.map((y) => valueOf(indicator, y, settings.campus));
+            const cuts = !settings.showAnnual && reportsByTerm(indicator) ? periodCutsOf(years) : null;
+            const trendAt = cuts ? cuts.map((c) => c.label) : years;
+            const series = cuts ? cuts.map((c) => valueOf(indicator, c.year, settings.campus, c.term)) : years.map((y) => valueOf(indicator, y, settings.campus));
             const previous = settings.cut === ALL_YEARS || period ? null : valueOf(indicator, settings.cut - 1, settings.campus);
             const change = changeBetween(indicator, value, previous);
             return (
@@ -1952,7 +2051,7 @@ function SummaryBoard({ item, catalog, settings }: { item: ExecutiveItem; catalo
                 </span>
                 {series.filter((v) => v !== null).length > 1 && (
                   <span className="bol-board__trend">
-                    <Trend years={years} values={series} format={indicator.format} height={9} />
+                    <Trend years={trendAt} values={series} format={indicator.format} height={9} />
                   </span>
                 )}
               </div>
@@ -2004,12 +2103,12 @@ function ExecutiveSheet({ item, catalog, settings }: { item: ExecutiveItem; cata
       {indicators.length > 0 && (
         <ol className="bol-exec__rows">
           {indicators.map((indicator) => {
-            const { value } = figureAt(indicator, catalog, settings.cut, settings.campus);
+            const { value } = figureAt(indicator, catalog, settings, settings.campus);
             const years = yearsOf(catalog, indicator.years);
             const byTerm = reportsByTerm(indicator);
             const periods = byTerm ? periodCutsOf(years) : [];
             const split = campuses
-              .map((c) => ({ name: c.name, value: figureAt(indicator, catalog, settings.cut, c.id).value }))
+              .map((c) => ({ name: c.name, value: figureAt(indicator, catalog, settings, c.id).value }))
               .filter((c) => c.value !== null);
             return (
               <li key={indicator.id}>
@@ -2034,10 +2133,12 @@ function ExecutiveSheet({ item, catalog, settings }: { item: ExecutiveItem; cata
                       <Trend years={periods.map((p) => p.label)} values={periods.map((p) => valueOf(indicator, p.year, "todas", p.term))} format={indicator.format} height={15} />
                     </div>
                   )}
-                  <div>
-                    {byTerm && <small>Por año{indicator.annualRule ? ` · ${RULE_SHORT[indicator.annualRule]}` : ""}</small>}
-                    <Trend years={years} values={years.map((y) => valueOf(indicator, y, "todas"))} format={indicator.format} height={15} />
-                  </div>
+                  {(!byTerm || settings.showAnnual) && (
+                    <div>
+                      {byTerm && <small>Por año{indicator.annualRule ? ` · ${RULE_SHORT[indicator.annualRule]}` : ""}</small>}
+                      <Trend years={years} values={years.map((y) => valueOf(indicator, y, "todas"))} format={indicator.format} height={15} />
+                    </div>
+                  )}
                 </div>
                 <ul className="bol-exec__split">
                   {split.length ? (
@@ -2164,12 +2265,12 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
         report,
         title: indicator.label,
         node: (
-          <SheetNote text={noteOf(report, `indicador:${indicator.id}`)} cut={cutKindOf(report, `indicador:${indicator.id}`)}>
+          <SheetNote text={noteOf(report, `indicador:${indicator.id}`)} cut={cutKindOf(report, `indicador:${indicator.id}`, settings.showAnnual)}>
             <IndicatorSheet indicator={indicator} catalog={catalog} settings={settings} show={item.show} />
           </SheetNote>
         ),
         compact: (
-          <SheetNote text={noteOf(report, `indicador:${indicator.id}`)} cut={cutKindOf(report, `indicador:${indicator.id}`)}>
+          <SheetNote text={noteOf(report, `indicador:${indicator.id}`)} cut={cutKindOf(report, `indicador:${indicator.id}`, settings.showAnnual)}>
             <IndicatorSheet indicator={indicator} catalog={catalog} settings={settings} show={item.show} compact />
           </SheetNote>
         ),
@@ -2183,7 +2284,7 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
       const nodes: { node: ReactNode; source: string; title: string; tight?: boolean }[] = [];
       if (kind === "desglose") {
         const b = report.breakdowns.find((x) => x.id === key);
-        if (b) breakdownUnit(b, catalog, settings, breakdownModeFor(report, b.id), breakdownViewFor(report, b.id), hideAnnualFor(report)).forEach(({ node, tight }) => nodes.push({ node, source: b.source, title: b.title, tight }));
+        if (b) breakdownUnit(b, catalog, settings, breakdownModeFor(report, b.id), breakdownViewFor(report, b.id), !settings.showAnnual || hideAnnualFor(report)).forEach(({ node, tight }) => nodes.push({ node, source: b.source, title: b.title, tight }));
       } else if (kind === "mapa") {
         const m = report.maps?.find((x) => x.id === key);
         if (m) nodes.push({ node: mapUnit(m, catalog, settings), source: m.source, title: m.title });
@@ -2284,7 +2385,7 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
         credit(source, report);
         const noteKey = noteKeyOfRef(item.ref);
         const noted = (
-          <SheetNote text={noteOf(report, noteKey)} cut={noteKey ? cutKindOf(report, noteKey) : undefined}>
+          <SheetNote text={noteOf(report, noteKey)} cut={noteKey ? cutKindOf(report, noteKey, settings.showAnnual) : undefined}>
             {node}
           </SheetNote>
         );

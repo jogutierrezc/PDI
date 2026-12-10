@@ -17,7 +17,7 @@ const signed = (n: number) => {
   return r > 0 ? `+${r}` : r < 0 ? `−${Math.abs(r)}` : "0";
 };
 
-export function SaberTrayectoria({ competency, sede }: { competency: SaberCompetency; sede: string }) {
+export function SaberTrayectoria({ competency, sede, hidden }: { competency: SaberCompetency; sede: string; hidden?: string[] }) {
   if (!TRAYECTORIA_COMPETENCIAS.includes(competency)) {
     return (
       <p className="od-tray__empty">
@@ -25,7 +25,7 @@ export function SaberTrayectoria({ competency, sede }: { competency: SaberCompet
       </p>
     );
   }
-  const filas = trayectoriaFilas(competency, sede);
+  const filas = trayectoriaFilas(competency, sede).filter((f) => !hidden?.includes(f.sede));
   if (!filas.length) return <p className="od-tray__empty">Ningún programa de esta sede llega a 10 evaluados con ambos resultados.</p>;
   const label = competencyInfo(competency).label;
 

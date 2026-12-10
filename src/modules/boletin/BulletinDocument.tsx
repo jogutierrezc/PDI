@@ -341,8 +341,10 @@ export function BulletinDocument({ catalog, settings, report, fitWidth, onReady 
       </dl>
       <p className="bol-intro__reading">
         <b>Cómo leer las cifras.</b> Un guion (—) es un dato sin reportar, nunca un cero. Lo que se reporta por periodo académico se
-        muestra por periodo (2024-1, 2024-2) junto a la cifra del año, que sale de su regla: suma, promedio o último periodo. Con todo el
-        periodo, cada indicador muestra el promedio anual de los años con dato; las existencias, como la matrícula, su último dato. Cada desglose indica en su hoja si su cifra de todo el periodo es el promedio anual, la última cifra reportada o la variación porcentual entre la primera y la última.
+        muestra por periodo (2024-1, 2024-2){settings.showAnnual
+          ? " junto a la cifra del año, que sale de su regla: suma, promedio o último periodo. Con todo el periodo, cada indicador muestra el promedio anual de los años con dato; las existencias, como la matrícula, su último dato."
+          : ", como se reportó; su titular es el último periodo con dato."}{" "}
+        Cada desglose indica en su hoja si su cifra de todo el periodo es el promedio anual, la última cifra reportada o la variación porcentual entre la primera y la última.
       </p>
       <h2 id={anchored ? "contenido" : undefined}>Contenido</h2>
     </>

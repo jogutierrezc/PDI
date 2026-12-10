@@ -9,6 +9,7 @@
    como estaba.
    ========================================================================== */
 
+import { SABER_NATIONAL } from "../../../datos-abiertos/data/saber-pro";
 import {
   BREAKDOWN_MODES, BREAKDOWN_MODE_HINT, BREAKDOWN_MODE_LABEL, KPI_MODES, KPI_MODE_HINT, KPI_MODE_LABEL,
   BREAKDOWN_VIEWS, BREAKDOWN_VIEW_LABEL, breakdownModeOf, breakdownViewOf, kpiModeOf, withBreakdownMode, withBreakdownPair, withBreakdownView, withKpiMode,
@@ -171,5 +172,44 @@ export function BreakdownViewPicker({ options, prefs, disabled = false, onChange
         </p>
       </div>
     </details>
+  );
+}
+
+/**
+ * Qué sedes muestra un bloque de Saber PRO, en el portal y en el boletín.
+ * Se guarda lo oculto: una sede que llegue en un corte nuevo se ve sin tocar nada.
+ */
+export function SaberSitesPicker({
+  results,
+  hidden,
+  disabled,
+  onChange,
+}: {
+  results: { scope: string; campus: string }[];
+  hidden: string[];
+  disabled?: boolean;
+  onChange: (hidden: string[] | undefined) => void;
+}) {
+  const campuses = Array.from(new Set(results.filter((r) => r.scope === "programa" && r.campus).map((r) => r.campus))).sort((a, b) => a.localeCompare(b, "es"));
+  const options = [
+    ...campuses.map((c) => ({ key: c, label: c })),
+    ...(results.some((r) => r.scope === "nacional") ? [{ key: SABER_NATIONAL, label: "Nivel nacional (comparación con el país)" }] : []),
+  ];
+  if (!options.length) return null;
+  const toggle = (key: string, show: boolean) => {
+    const next = show ? hidden.filter((k) => k !== key) : [...hidden, key];
+    onChange(next.length ? next : undefined);
+  };
+  return (
+    <fieldset className="odt-field" data-odt-draft>
+      <legend>Qué se ve en el portal y en el PDF</legend>
+      {options.map((o) => (
+        <label key={o.key} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input type="checkbox" checked={!hidden.includes(o.key)} disabled={disabled} onChange={(e) => toggle(o.key, e.target.checked)} />
+          <span>{o.label}</span>
+        </label>
+      ))}
+      <small>Ocultar una sede no cambia las cifras de «Toda la UDES».</small>
+    </fieldset>
   );
 }

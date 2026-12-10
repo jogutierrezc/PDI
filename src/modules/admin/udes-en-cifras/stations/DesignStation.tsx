@@ -25,7 +25,7 @@ import { Panel, SaveState, StageEmpty } from "../ui";
 import { ImageGrid } from "./ImageGrid";
 import { NotesPanel } from "./NotesPanel";
 import { BLOCK_HELP } from "../block-help";
-import { BreakdownModePicker, BreakdownViewPicker, KpiModePicker } from "../taller/KpiModePicker";
+import { BreakdownModePicker, BreakdownViewPicker, KpiModePicker, SaberSitesPicker } from "../taller/KpiModePicker";
 
 type DraftBlock = Omit<OdReportBlockRow, "id" | "report_id"> & { id?: string; tempId: string };
 
@@ -338,6 +338,14 @@ function DesignEditor({ data, reportId, reportSlug, blocks, canEdit }: { data: S
                         {saberPro.map((sp) => <option key={sp.id} value={sp.key}>{sp.title}</option>)}
                       </select>
                     </label>
+                  )}
+                  {block.kind === "saber_pro" && saberPro.length > 0 && (
+                    <SaberSitesPicker
+                      results={(data.rows.saberProResults ?? []).filter((r) => r.saber_id === (saberPro.find((sp) => sp.key === block.settings.saberPro) ?? saberPro[0]).id)}
+                      hidden={block.settings.saberHidden ?? []}
+                      disabled={!canEdit}
+                      onChange={(saberHidden) => patch(block.tempId, { settings: { ...block.settings, saberHidden } })}
+                    />
                   )}
                   {block.kind === "saber_tyt" && saberTyt.length > 1 && (
                     <label className="oda-inline-field">

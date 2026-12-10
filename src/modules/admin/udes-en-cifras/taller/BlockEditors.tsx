@@ -39,7 +39,7 @@ import { SaberTytCapture } from "../stations/SaberTytCapture";
 import { EditDatasetForm, IndicatorForm, NewDatasetForm, emptyIndicator, useDatasetSaves } from "../stations/StructureStation";
 import type { DatasetKind } from "../stations/StructureStation";
 import type { DraftBlock, TallerMode } from "./draft";
-import { BreakdownModePicker, BreakdownViewPicker } from "./KpiModePicker";
+import { BreakdownModePicker, BreakdownViewPicker, SaberSitesPicker } from "./KpiModePicker";
 
 type Settings = DraftBlock["settings"];
 
@@ -261,6 +261,14 @@ export function BlockEditor({ block, shown, station, viewReport, mode, onSetting
                 {all.map((sp) => <option key={sp.id} value={sp.key}>{sp.title}</option>)}
               </select>
             </label>
+          )}
+          {current && (
+            <SaberSitesPicker
+              results={(rows.saberProResults ?? []).filter((r) => r.saber_id === current.id)}
+              hidden={block.settings.saberHidden ?? []}
+              disabled={!canEdit}
+              onChange={(saberHidden) => guard(() => set({ saberHidden }))}
+            />
           )}
           {current ? (
             <>

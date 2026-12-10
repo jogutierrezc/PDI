@@ -43,6 +43,37 @@ export interface SaberProData {
   source: string;
   officeId?: string | null;
   results: SaberResult[];
+  /** Sedes que el diseño de la ficha pidió no mostrar (y "nacional" para el país). */
+  hiddenSites?: string[];
+}
+
+/** El nivel nacional, en la lista de lo que se puede ocultar. */
+export const SABER_NATIONAL = "nacional";
+
+/**
+ * Aplica a cada conjunto lo que sus bloques de la ficha pidieron ocultar, para
+ * que el portal y el boletín muestren lo mismo.
+ *
+ * Una sede oculta sale de las listas, filas y comparaciones; el total de
+ * «Toda la UDES» no cambia: sigue contando a todos los evaluados. El nivel
+ * nacional oculto quita sus filas, y con ellas toda comparación con el país.
+ */
+export function withHiddenSites(
+  sets: SaberProData[],
+  blocks: { kind: string; settings: { saberPro?: string; saberHidden?: string[] } }[],
+): SaberProData[] {
+  const boards = blocks.filter((b) => b.kind === "saber_pro");
+  return sets.map((set) => {
+    const hidden = Array.from(
+      new Set(boards.filter((b) => (b.settings.saberPro ?? sets[0]?.id) === set.id).flatMap((b) => b.settings.saberHidden ?? [])),
+    );
+    if (!hidden.length) return set;
+    return {
+      ...set,
+      hiddenSites: hidden,
+      results: hidden.includes(SABER_NATIONAL) ? set.results.filter((r) => r.scope !== "nacional") : set.results,
+    };
+  });
 }
 
 export interface SaberCompetencyInfo {
@@ -209,7 +240,7 @@ const byName = (a: string, b: string) => a.localeCompare(b, "es");
 
 /** Sedes, facultades y programas presentes en el conjunto. */
 export function saberCatalog(data: SaberProData): SaberCatalog {
-  const programs = data.results.filter((r) => r.scope === "programa");
+  const programs = data.results.filter((r) => r.scope === "programa" && !data.hiddenSites?.includes(r.campus));
   const campusOrder = ["Bucaramanga", "Cúcuta", "Valledupar", "Bogotá"];
   const campuses = Array.from(new Set(programs.map((r) => r.campus))).sort(
     (a, b) => ((campusOrder.indexOf(a) + 1 || 99) - (campusOrder.indexOf(b) + 1 || 99)) || byName(a, b),

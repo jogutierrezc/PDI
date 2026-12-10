@@ -80,32 +80,6 @@ export function FreeSetBlock({
   const [year, setYear] = useState<number | null>(years.length ? years[years.length - 1] : null);
   const views = set.views.filter((v) => (viewKey ? v.key === viewKey : !exclude.includes(v.key)) && viewProblems(set, v).length === 0);
   if (!views.length || !set.rows.length) return null;
-  const asBreakdown = ficha ? freeAsBreakdown(set) : null;
-  if (asBreakdown && ficha) {
-    // El desglose ya trae todas las gráficas y su tabla de datos: los bloques
-    // de las otras vistas de este conjunto no repiten nada.
-    if (!views.some((v) => v.key === asBreakdown.viewKey)) return null;
-    const last = asBreakdown.breakdown.years![asBreakdown.breakdown.years!.length - 1];
-    return (
-      <section className="od-section od-breakdowns" aria-labelledby={anchor}>
-        <div className="u-container">
-          <h2 id={anchor} className="sr-only">{title || set.title}</h2>
-          <BreakdownChart
-            breakdown={{ ...asBreakdown.breakdown, title: title || set.title }}
-            // La ficha puede estar en un año que esta tabla no trae: lee el último que sí.
-            year={asBreakdown.breakdown.years!.includes(ficha.year) ? ficha.year : last}
-            term={ficha.term}
-            years={ficha.years}
-            setYear={ficha.setYear}
-            setCut={ficha.setCut}
-            pref={asBreakdown.pref}
-            hideAnnual={asBreakdown.onlyPeriods}
-            csv={csv}
-          />
-        </div>
-      </section>
-    );
-  }
   const usesYear = set.temporality === "anual" && views.some((v) => !USES_ALL_YEARS.includes(v.type));
   // Un bloque que solo trae tablas personalizadas rotula con el corte que ellas escriben.
   const cuts = Array.from(new Set(views.map((v) => (isCustomView(v) ? v.table.cut.trim() : ""))));
@@ -141,15 +115,39 @@ export function FreeSetBlock({
         </header>
 
         <div className="od-free__grid">
-          {views.map((view) => (
-            <FreeViewPanel
-              key={view.key}
-              set={set}
-              view={view}
-              year={set.temporality === "anual" && !USES_ALL_YEARS.includes(view.type) ? year : null}
-              csv={view === csvView ? csv : undefined}
-            />
-          ))}
+          {views.map((view) => {
+            // Una vista del Word que el desglose sabe dibujar tal cual va con su diseño.
+            const asBreakdown = ficha ? freeAsBreakdown(set, view.key) : null;
+            if (asBreakdown && ficha) {
+              const own = asBreakdown.breakdown.years!;
+              return (
+                <div className="od-free__cell od-breakdowns" data-span="full" key={view.key}>
+                  <BreakdownChart
+                    key={asBreakdown.pref.view}
+                    breakdown={{ ...asBreakdown.breakdown, title: view.title }}
+                    // La ficha puede estar en un año que esta tabla no trae: lee el último que sí.
+                    year={own.includes(ficha.year) ? ficha.year : own[own.length - 1]}
+                    term={ficha.term}
+                    years={ficha.years}
+                    setYear={ficha.setYear}
+                    setCut={ficha.setCut}
+                    pref={asBreakdown.pref}
+                    hideAnnual={asBreakdown.onlyPeriods}
+                    csv={view === csvView ? csv : undefined}
+                  />
+                </div>
+              );
+            }
+            return (
+              <FreeViewPanel
+                key={view.key}
+                set={set}
+                view={view}
+                year={set.temporality === "anual" && !USES_ALL_YEARS.includes(view.type) ? year : null}
+                csv={view === csvView ? csv : undefined}
+              />
+            );
+          })}
         </div>
 
         {showSource && (

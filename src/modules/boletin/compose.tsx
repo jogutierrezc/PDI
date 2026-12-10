@@ -2339,26 +2339,25 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
         }
       } else if (kind === "libre") {
         const parsed = parseFreeKey(report, key);
-        const asBreakdown = parsed ? freeAsBreakdown(parsed.set) : null;
-        if (parsed && asBreakdown) {
-          // Tabla del Word: una sola hoja con el diseño de los desgloses, venga
-          // marcada la vista que venga; sus tablas van incluidas.
-          const first = entry.datasets.find((d) => d.include && d.ref.startsWith(`libre:${parsed.set.id}:`) && parseFreeKey(report, d.ref.slice(6)));
-          if (first === item) {
+        if (parsed) {
+          const setId = parsed.set.id;
+          const included = entry.datasets.filter((d) => d.include && d.ref.startsWith(`libre:${setId}:`) && parseFreeKey(report, d.ref.slice(6)));
+          // ¿Alguna gráfica de este conjunto sale como desglose? Su hoja ya trae las tablas.
+          const withTables = included.some((d) => freeAsBreakdown(parsed.set, parseFreeKey(report, d.ref.slice(6))!.view.key));
+          const asBreakdown = freeAsBreakdown(parsed.set, parsed.view.key);
+          if (asBreakdown) {
             // El Word trae años que el periodo del portal puede no listar (2026-1).
             const years = Array.from(new Set([...catalog.years, ...(asBreakdown.breakdown.years ?? [])])).sort((x, y) => x - y);
-            breakdownUnit(asBreakdown.breakdown, { ...catalog, years }, settings, "ultima", asBreakdown.pref, asBreakdown.onlyPeriods).forEach(({ node, tight }) =>
-              nodes.push({ node, source: parsed.set.source, title: parsed.set.title, tight }),
+            breakdownUnit({ ...asBreakdown.breakdown, title: parsed.view.title }, { ...catalog, years }, settings, "ultima", asBreakdown.pref, asBreakdown.onlyPeriods).forEach(({ node, tight }) =>
+              nodes.push({ node, source: parsed.set.source, title: parsed.view.title, tight }),
+            );
+          } else if (!(withTables && parsed.view.type === "tabla" && !parsed.view.table)) {
+            freeUnits(parsed.set, parsed.view, settings.cut, DatasetSheet, TableContinuation).forEach(({ node, title, tight }) =>
+              nodes.push({ node, source: parsed.set.source, title, tight }),
             );
           }
-        } else if (parsed) {
-          freeUnits(parsed.set, parsed.view, settings.cut, DatasetSheet, TableContinuation).forEach(({ node, title, tight }) =>
-            nodes.push({ node, source: parsed.set.source, title, tight }),
-          );
           // Tras la última gráfica del conjunto que entra al boletín, su tabla de origen.
-          const setId = parsed.set.id;
-          const lastOfSet = entry.datasets.filter((d) => d.include && d.ref.startsWith(`libre:${setId}:`) && parseFreeKey(report, d.ref.slice(6))).pop();
-          if (lastOfSet === item) {
+          if (!withTables && included[included.length - 1] === item) {
             freeSourceUnits(parsed.set, settings.cut, DatasetSheet, TableContinuation).forEach(({ node, title, tight }) =>
               nodes.push({ node, source: parsed.set.source, title, tight }),
             );
@@ -2367,18 +2366,26 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
       } else if (kind === "imagenes") {
         const block = (report.blocks ?? []).find((b) => b.kind === "imagenes" && (b.settings.slot ?? "1") === key);
         const images = (block?.settings.images ?? []).filter((img) => img.path?.trim());
-        if (images.length) {
+        const columns = block?.settings.columns === 1 ? 1 : 2;
+        // Dos filas por hoja: las que no caben pasan a la siguiente en vez de
+        // encogerse hasta no leerse o salirse de la página.
+        const perSheet = columns * 2;
+        const title = block?.settings.title || "Imágenes";
+        for (let from = 0; from < images.length; from += perSheet) {
+          const page = images.slice(from, from + perSheet);
+          // Una sola imagen en la hoja ocupa todo el ancho.
+          const across = page.length === 1 ? 1 : columns;
           nodes.push({
             node: (
               <DatasetSheet
-                title={block?.settings.title || "Imágenes"}
-                description={block?.settings.description ?? ""}
+                title={title}
+                description={from === 0 ? (block?.settings.description ?? "") : ""}
                 source={report.name}
-                notes={[["Qué muestra", `${images.length} ${images.length === 1 ? "fotografía" : "fotografías"}`]]}
+                notes={[["Qué muestra", `${images.length} ${images.length === 1 ? "imagen" : "imágenes"}`]]}
                 wide
               >
-                <div className="bol-gallery" data-columns={block?.settings.columns === 1 ? 1 : 2}>
-                  {images.map((image, i) => (
+                <div className="bol-gallery" data-columns={across} data-rows={Math.ceil(page.length / across)}>
+                  {page.map((image, i) => (
                     <figure key={`${image.path}-${i}`}>
                       <img src={reportImageUrl(image.path) ?? ""} alt={image.alt} />
                       {image.caption && <figcaption>{image.caption}</figcaption>}
@@ -2388,7 +2395,7 @@ export function compose(catalog: OpenDataCatalog, settings: BulletinSettings): C
               </DatasetSheet>
             ),
             source: report.name,
-            title: block?.settings.title || "Imágenes",
+            title,
           });
         }
       } else if (kind === "modelo") {

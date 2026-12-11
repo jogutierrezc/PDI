@@ -1,8 +1,9 @@
 /* =============================================================================
    Consolidador de la Rectoría · la pantalla.
 
-   Cuatro pasos: elegir las oficinas, revisar el índice (las fichas que salen de
-   sus informes), validar la información y redactar con Pilo solo lo elegido.
+   Cinco pasos: elegir las oficinas, revisar el índice (las fichas que salen de
+   sus informes), validar la información, aprobar el plan que propone Pilo y
+   redactar según esa orden.
    Los textos de Pilo viven en esta pantalla hasta que se pasan al informe.
    ========================================================================== */
 
@@ -10,17 +11,19 @@ import { useMemo, useState } from "react";
 import { useGuardarSeccion, useSecciones } from "../datos";
 import type { CicloRow, SeccionDef } from "../types";
 import { Aviso, Cargando, EstadoPill, Vacio } from "../ui/comunes";
-import { redactarConsolidado, useConsolidadores, useFuentesConsolidado, validarConPilo, type Consolidador as Informe } from "./datos";
+import { planearConPilo, redactarConsolidado, useConsolidadores, useFuentesConsolidado, validarConPilo, type Consolidador as Informe } from "./datos";
 import { cifrasSinFicha, indexar, MINIMO_BORRADOR, NOMBRE_HALLAZGO, NOMBRE_TIPO, porcentajeEscrito, revisarConCodigo, sePuedeUsar, type Ficha, type Hallazgo, type TipoFicha } from "./fichas";
 import { datosParaPilo, enDuda, fusionar, seccionesDePilo, type ModoPaso, type Paquete } from "./logica";
+import { fichasDeOrden, ordenDe, type PlanSeccion } from "./plan";
 import "./consolidador.css";
 
-type Paso = "oficinas" | "indice" | "validar" | "redactar";
+type Paso = "oficinas" | "indice" | "validar" | "plan" | "redactar";
 const PASOS: [Paso, string][] = [
   ["oficinas", "1 · Oficinas"],
   ["indice", "2 · Índice"],
   ["validar", "3 · Validar"],
-  ["redactar", "4 · Redactar"],
+  ["plan", "4 · Plan"],
+  ["redactar", "5 · Redactar"],
 ];
 
 export function Consolidador({ ciclo }: { ciclo: CicloRow }) {
@@ -28,7 +31,7 @@ export function Consolidador({ ciclo }: { ciclo: CicloRow }) {
   if (lista.error) return <Aviso error={lista.error as Error} />;
   if (lista.isPending) return <Cargando texto="Buscando el informe de la Rectoría…" />;
   const informe = lista.data?.[0];
-  if (!informe) return <Vacio>Todavía no está abierto el informe de la Rectoría en este ciclo. Ábralo en Mi informe (plantilla D) y vuelva aquí.</Vacio>;
+  if (!informe) return <Vacio>Falta abrir el informe de la Rectoría General en este ciclo, con la plantilla D. Ábralo desde el Tablero del ciclo y vuelva aquí.</Vacio>;
   return (
     <div className="cons">
       <Mesa key={informe.instancia_id} informe={informe} ciclo={ciclo} />
@@ -49,6 +52,9 @@ function Mesa({ informe, ciclo }: { informe: Informe; ciclo: CicloRow }) {
   const [quitadas, setQuitadas] = useState<Set<string>>(new Set());
   const [dePilo, setDePilo] = useState<Hallazgo[] | null>(null);
   const [borradores, setBorradores] = useState<Record<string, string>>({});
+  const [plan, setPlan] = useState<PlanSeccion[] | null>(null);
+  const [ordenes, setOrdenes] = useState<Record<string, string>>({});
+  const [aprobado, setAprobado] = useState(false);
   const todas = useMemo(() => indexar(fuentes.data?.fuentes ?? []), [fuentes.data]);
 
   if (fuentes.error) return <Aviso error={fuentes.error as Error} />;
@@ -87,8 +93,37 @@ function Mesa({ informe, ciclo }: { informe: Informe; ciclo: CicloRow }) {
       {paso === "validar" && disponibles.length > 0 && (
         <Validar instancia={informe.instancia_id} fichas={fichas} hallazgos={hallazgos} revisado={dePilo !== null} alRevisar={setDePilo} quitar={(id) => setQuitadas((s) => alternar(s, id))} />
       )}
+      {paso === "plan" && disponibles.length > 0 && (
+        <Plan
+          informe={informe}
+          fichas={fichas}
+          hallazgos={hallazgos}
+          plan={plan}
+          ordenes={ordenes}
+          alPlanear={(p) => {
+            setPlan(p);
+            setOrdenes(Object.fromEntries(p.map((s) => [s.clave, ordenDe(s)])));
+            setAprobado(false);
+          }}
+          cambiar={(clave, t) => setOrdenes((o) => ({ ...o, [clave]: t }))}
+          aprobar={() => {
+            setAprobado(true);
+            setPaso("redactar");
+          }}
+        />
+      )}
       {paso === "redactar" && disponibles.length > 0 && (
-        <Redactar informe={informe} ciclo={ciclo} paquete={paquete} fichas={fichas} hallazgos={hallazgos} borradores={borradores} setBorradores={setBorradores} />
+        <Redactar
+          informe={informe}
+          ciclo={ciclo}
+          paquete={paquete}
+          fichas={fichas}
+          hallazgos={hallazgos}
+          ordenes={aprobado ? ordenes : {}}
+          irAlPlan={() => setPaso("plan")}
+          borradores={borradores}
+          setBorradores={setBorradores}
+        />
       )}
     </>
   );
@@ -255,12 +290,125 @@ function Validar({
   );
 }
 
+function Plan({
+  informe,
+  fichas,
+  hallazgos,
+  plan,
+  ordenes,
+  alPlanear,
+  cambiar,
+  aprobar,
+}: {
+  informe: Informe;
+  fichas: Ficha[];
+  hallazgos: Hallazgo[];
+  plan: PlanSeccion[] | null;
+  ordenes: Record<string, string>;
+  alPlanear: (p: PlanSeccion[]) => void;
+  cambiar: (clave: string, texto: string) => void;
+  aprobar: () => void;
+}) {
+  const [ocupado, setOcupado] = useState(false);
+  const [avance, setAvance] = useState("");
+  const [error, setError] = useState("");
+  const secciones = seccionesDePilo(informe.plantilla);
+  const porId = new Map(fichas.map((f) => [f.id, f]));
+  const duda = enDuda(fichas, hallazgos);
+
+  const planear = async () => {
+    setOcupado(true);
+    setError("");
+    setAvance("Enviando las fichas a Pilo…");
+    try {
+      alPlanear(
+        await planearConPilo(
+          informe.instancia_id,
+          secciones.map((s) => ({ clave: s.clave, titulo: s.titulo, guia: s.extension ?? "" })),
+          fichas.filter((f) => !duda.has(f.id)),
+          { onStep: (s) => setAvance(s.label) },
+        ),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo planear.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="inf-card inf-pad cons-sec">
+        <p>Antes de redactar, Pilo propone qué va en cada sección y con qué información. Usted corrige y aprueba. Puede tardar varios minutos.</p>
+        <button type="button" className={`inf-btn${plan ? "" : " inf-btn--pri"}`} disabled={ocupado || !fichas.length} onClick={() => void planear()}>
+          {ocupado ? "Pilo está planeando…" : plan ? "Planear de nuevo" : "Planear con Pilo"}
+        </button>
+        {ocupado && (
+          <p className="inf-muted" role="status">
+            {avance}
+          </p>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </div>
+      {plan?.map((p) => {
+        const titulo = secciones.find((s) => s.clave === p.clave)?.titulo ?? p.clave;
+        const oficinas = [...new Set(p.puntos.flatMap((x) => x.fichas).flatMap((id) => porId.get(id)?.oficina ?? []))];
+        return (
+          <section key={p.clave} className="inf-card inf-pad cons-sec">
+            <h3 className="inf-t">{titulo}</h3>
+            <p className="inf-muted">{oficinas.length ? `Con información de: ${oficinas.join(", ")}` : "Ninguna oficina aporta información a esta sección."}</p>
+            {p.vacios.length > 0 && (
+              <div className="cons-banda">
+                <b>Le falta:</b>
+                <ul>
+                  {p.vacios.map((v) => (
+                    <li key={v}>{v}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <label className="cons-orden">
+              <span className="inf-muted">Orden para Pilo. Borre o corrija lo que quiera.</span>
+              <textarea className="inf-in cons-texto" rows={Math.max(4, p.puntos.length * 2 + 3)} value={ordenes[p.clave] ?? ""} onChange={(e) => cambiar(p.clave, e.target.value)} />
+            </label>
+            <details>
+              <summary>Ver las fichas en que se apoya</summary>
+              <ul className="cons-fichas">
+                {[...new Set(p.puntos.flatMap((x) => x.fichas))].map((id) => {
+                  const f = porId.get(id);
+                  return (
+                    f && (
+                      <li key={id}>
+                        <span className="cons-sub">
+                          {f.id} · {f.oficina} · {f.seccion}
+                        </span>
+                        {f.texto}
+                      </li>
+                    )
+                  );
+                })}
+              </ul>
+            </details>
+          </section>
+        );
+      })}
+      {plan && (
+        <button type="button" className="inf-btn inf-btn--pri cons-aprobar" disabled={ocupado} onClick={aprobar}>
+          Aprobar el plan y pasar a redactar
+        </button>
+      )}
+    </>
+  );
+}
+
 function Redactar({
   informe,
   ciclo,
   paquete,
   fichas,
   hallazgos,
+  ordenes,
+  irAlPlan,
   borradores,
   setBorradores,
 }: {
@@ -269,6 +417,9 @@ function Redactar({
   paquete: Paquete;
   fichas: Ficha[];
   hallazgos: Hallazgo[];
+  /** Vacío si el plan no se ha aprobado. */
+  ordenes: Record<string, string>;
+  irAlPlan: () => void;
   borradores: Record<string, string>;
   setBorradores: (f: (b: Record<string, string>) => Record<string, string>) => void;
 }) {
@@ -281,15 +432,19 @@ function Redactar({
   const [avisos, setAvisos] = useState<Record<string, string>>({});
   const editable = (informe.estado === "draft" || informe.estado === "back") && ciclo.estado === "abierto";
   const avisar = (clave: string, t: string) => setAvisos((a) => ({ ...a, [clave]: t }));
-  const fuera = enDuda(fichas, hallazgos).size;
+  const duda = enDuda(fichas, hallazgos);
+  const fuera = duda.size;
+  const firmes = fichas.filter((f) => !duda.has(f.id));
 
   const redactar = async (def: SeccionDef) => {
     setOcupada(def.clave);
     setAvance("Enviando las fichas a Pilo…");
     avisar(def.clave, "");
     try {
+      const orden = ordenes[def.clave]?.trim();
+      const usadas = orden ? fichasDeOrden(orden, firmes) : firmes;
       const r = await redactarConsolidado(
-        { instancia_id: informe.instancia_id, nivel: paquete.nivel, datos: datosParaPilo(paquete, ciclo.anio, informe.plantilla, def, fichas, hallazgos) },
+        { instancia_id: informe.instancia_id, nivel: paquete.nivel, orden: orden || undefined, datos: datosParaPilo(paquete, ciclo.anio, informe.plantilla, def, usadas) },
         { onStep: (s) => setAvance(s.label), onPart: (p) => setAvance(`Escribiendo: ${p.palabras} palabras`) },
       );
       setBorradores((b) => ({ ...b, [def.clave]: r.texto }));
@@ -320,6 +475,14 @@ function Redactar({
           {fuera === 1 ? "1 ficha en duda queda" : `${fuera} fichas en duda quedan`} por fuera de la redacción. Resuélvalo en el paso 3 con «No usar esta» sobre la que esté mal.
         </p>
       )}
+      {!Object.keys(ordenes).length && (
+        <p className="inf-muted">
+          Todavía no ha aprobado un plan: Pilo decidirá solo cómo organizar cada sección.{" "}
+          <button type="button" className="inf-btn inf-btn--sm" onClick={irAlPlan}>
+            Ir al plan
+          </button>
+        </p>
+      )}
       <label className="cons-elegir">
         <span className="inf-muted">Si la sección ya tiene texto</span>
         <select className="inf-in" value={modo} onChange={(e) => setModo(e.target.value as ModoPaso)}>
@@ -335,7 +498,10 @@ function Redactar({
         return (
           <section key={def.clave} className="inf-card inf-pad cons-sec">
             <div className="cons-sec__cab">
-              <h3 className="inf-t">{def.titulo}</h3>
+              <div>
+                <h3 className="inf-t">{def.titulo}</h3>
+                {ordenes[def.clave]?.trim() && <span className="cons-sub">Sigue el plan aprobado</span>}
+              </div>
               <button type="button" className={`inf-btn${borrador ? "" : " inf-btn--pri"}`} disabled={ocupada !== null || !fichas.length} onClick={() => void redactar(def)}>
                 {ocupada === def.clave ? "Redactando…" : borrador ? "Redactar de nuevo" : "Redactar con Pilo"}
               </button>

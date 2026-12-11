@@ -55,7 +55,7 @@ export async function generar(d: DepsGenerar, p: PedidoConsolidador) {
   const t0 = ahora();
   const ds = p.datos;
   d.emitir("step", { id: "leer", label: `Leyendo ${ds.origenes.length} informes y ${ds.cifras.length} cifras consolidadas` });
-  const base: Mensaje[] = [{ role: "system", content: mensajesSistema(ds, p.nivel, p.motor, p.instruccion) }, { role: "user", content: mensajesUsuario(ds) }];
+  const base: Mensaje[] = [{ role: "system", content: mensajesSistema(ds, p.nivel, p.motor, p.instruccion, p.orden) }, { role: "user", content: mensajesUsuario(ds) }];
   d.emitir("step", { id: "redactar", label: `Redactando «${ds.seccion.titulo}»` });
   let r = await escribir(d, base);
   const inds = comoIndicadores(p);

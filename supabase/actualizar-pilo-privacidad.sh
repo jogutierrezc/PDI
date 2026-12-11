@@ -39,7 +39,10 @@ psqlq() { docker exec -i "$DB" psql -U postgres -d postgres -tA -v ON_ERROR_STOP
 [ -d "$BASE/correos" ] || { echo "FALTA la función correos: no se instala nada."; exit 1; }
 
 echo "2/2 Aplicando 0312 e instalando pilo-privacidad…"
-psqlq < "$NUEVO/0312.sql" >/dev/null
+# Si la tabla ya existe (por ejemplo, creada desde el editor SQL), la migración la aplica su dueño.
+DUENO=$(psqlq -c "select tableowner from pg_tables where schemaname='public' and tablename='pilo_solicitudes_eliminacion'")
+[ -n "$DUENO" ] && echo "  la tabla ya existe; dueño: $DUENO"
+docker exec -i "$DB" psql -U "${DUENO:-postgres}" -d postgres -v ON_ERROR_STOP=1 < "$NUEVO/0312.sql" >/dev/null
 echo "  migración aplicada"
 sed -i 's/\r$//' "$NUEVO"/pilo-privacidad/*.ts
 mkdir -p "$RESP"
@@ -62,6 +65,8 @@ REMOTO
 
 scp "$TMPR" "$SRV:/tmp/pilopriv-remoto.sh"
 echo "Ahora sudo (pide la contraseña otra vez)…"
-ssh -t "$SRV" "sudo bash /tmp/pilopriv-remoto.sh $STAMP; rm -f /tmp/pilopriv-remoto.sh"
+r=0
+ssh -t "$SRV" "sudo bash /tmp/pilopriv-remoto.sh $STAMP; r=\$?; rm -f /tmp/pilopriv-remoto.sh; exit \$r" || r=$?
 rm -f "$TMPR"
+[ "$r" = 0 ] || { echo "NO se completó la instalación: revise el error de arriba."; exit "$r"; }
 echo "Listo."

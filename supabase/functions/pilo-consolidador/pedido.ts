@@ -21,6 +21,7 @@ export const ORIGENES_PERMITIDOS: Record<NivelConsolidador, readonly string[]> =
 
 export const MAX_DATOS_BYTES = 2_000_000;
 export const MAX_INSTRUCCION = 600;
+export const MAX_ORDEN = 6000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface Origen {
@@ -63,6 +64,8 @@ export interface PedidoConsolidador {
   /** true si el motor lo eligió la regla por defecto y no la persona. */
   motorAutomatico: boolean;
   instruccion?: string;
+  /** El plan de la sección ya aprobado por la persona, como orden corta. */
+  orden?: string;
   datos: DatosConsolidador;
 }
 
@@ -96,6 +99,7 @@ export function leerPedido(cuerpo: unknown): Lectura {
     if (typeof c.instruccion !== "string") return mal("La instrucción debe ser texto.");
     instruccion = c.instruccion.replace(/\s+/g, " ").trim().slice(0, MAX_INSTRUCCION) || undefined;
   }
+  const orden = texto(c.orden, MAX_ORDEN).trim() || undefined;
   const d = c.datos as Record<string, unknown> | undefined;
   if (!d || typeof d !== "object" || Array.isArray(d)) return mal("Faltan los datos consolidados.");
   const tam = new TextEncoder().encode(JSON.stringify(d)).length;
@@ -144,5 +148,5 @@ export function leerPedido(cuerpo: unknown): Lectura {
   };
   const motorAutomatico = c.motor === undefined;
   const motor: Motor = motorAutomatico ? motorPorDefecto(datos, c.investigacion === true) : (c.motor as Motor);
-  return { ok: true, pedido: { instancia_id: id, nivel, motor, motorAutomatico, instruccion, datos } };
+  return { ok: true, pedido: { instancia_id: id, nivel, motor, motorAutomatico, instruccion, orden, datos } };
 }

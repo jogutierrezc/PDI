@@ -10,6 +10,7 @@ import { leerPedido as leerCompilador } from "../supabase/functions/pilo-compila
 import type { Mensaje } from "../supabase/functions/pilo-compilador/prompt.ts";
 import { ErrorConsolidador, generar as consolidar } from "../supabase/functions/pilo-consolidador/nucleo.ts";
 import { leerPedido as leerConsolidador } from "../supabase/functions/pilo-consolidador/pedido.ts";
+import { ErrorPlan, leerPedidoPlan, planear } from "../supabase/functions/pilo-consolidador/planear.ts";
 import { ErrorValidacion, leerPedidoValidacion, validar } from "../supabase/functions/pilo-consolidador/validar.ts";
 import { ErrorAstra } from "../supabase/functions/pilo-presentaciones/astra.ts";
 import type { RespuestaOllama } from "./ollama.ts";
@@ -17,7 +18,7 @@ import type { RespuestaOllama } from "./ollama.ts";
 export const ETIQUETA = "Pilo Astra 1.0";
 
 /** Cuánto puede razonar antes de escribir (en caracteres): en la Mac, unos 20 000 por minuto. */
-export const PRESUPUESTO = { compleja: 20_000, investigacion: 60_000, consolidador: 40_000, validacion: 60_000 };
+export const PRESUPUESTO = { compleja: 20_000, investigacion: 60_000, consolidador: 40_000, validacion: 60_000, plan: 60_000 };
 
 export interface Tarea {
   id: string;
@@ -66,6 +67,11 @@ export async function ejecutar(t: Tarea, modelo: Llamar, emitir: Emitir, signal:
     );
     return { seccion: p.datos.seccion.clave, fase: p.fase, ...r, modelo: { id: "astra", label: ETIQUETA } };
   }
+  // El plan viaja como tarea del consolidador (modo «plan»): así la base no cambia.
+  if ((t.pedido as { modo?: unknown } | null)?.modo === "plan") {
+    const secciones = await planear({ emitir, llamar: (mensajes) => llamar(mensajes, { pensar: true, pensamientoMax: PRESUPUESTO.plan, signal, onThinking: (x) => emitir("thinking", { text: x }) }) }, leerPedidoPlan(t.pedido));
+    return { seccion: "plan", texto: JSON.stringify({ secciones }), modelo: { id: "astra", label: ETIQUETA } };
+  }
   const l = leerConsolidador(t.pedido);
   if (!l.ok) throw new ErrorConsolidador(l.error, l.code);
   const p = l.pedido;
@@ -75,7 +81,7 @@ export async function ejecutar(t: Tarea, modelo: Llamar, emitir: Emitir, signal:
 }
 
 export function comoError(e: unknown): { code: string; message: string; detalle?: string[] } {
-  if (e instanceof ErrorValidacion) return { code: e.code, message: e.message };
+  if (e instanceof ErrorValidacion || e instanceof ErrorPlan) return { code: e.code, message: e.message };
   if (e instanceof ErrorCompilador || e instanceof ErrorConsolidador) return { code: e.code, message: e.message, ...(e.detalle ? { detalle: e.detalle } : {}) };
   if (e instanceof ErrorAstra) return { code: e.code, message: e.message };
   return { code: "interno", message: e instanceof Error && e.message ? e.message.slice(0, 300) : "No se pudo redactar la sección." };

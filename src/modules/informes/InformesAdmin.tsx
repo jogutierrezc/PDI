@@ -86,7 +86,8 @@ function Pantalla() {
 
   // El consolidador es solo de la Rectoría (0311), gestione o no. Mientras carga la respuesta no se redirige.
   const consolidadores = useConsolidadores(ciclo?.id);
-  const consolida = (consolidadores.data?.length ?? 0) > 0;
+  // La administración la ve siempre: si falta abrir el informe de la Rectoría, la pantalla lo dice.
+  const consolida = esAdmin || (consolidadores.data?.length ?? 0) > 0;
   const sinConsolidador = seccion === "consolidador" && !consolida && !ciclos.isPending && (!ciclo || !consolidadores.isPending);
 
   const sinAcceso = sinConsolidador || (seccion === "galeria" && !esAdmin) || (SOLO_GESTION.includes(seccion) && !gestiona && !(seccion === "revision" && (recibe || destinos.isPending)));

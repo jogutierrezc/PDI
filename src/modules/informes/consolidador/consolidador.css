@@ -23,3 +23,6 @@
 .cons-fila { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
 .cons-fila > span { flex: 1 1 320px; line-height: 1.5; }
 .cons-hallazgo p { margin: 0; }
+.cons-orden { display: grid; gap: 4px; width: 100%; }
+.cons-banda ul { margin: 4px 0 0; padding-left: 20px; }
+.cons-aprobar { justify-self: start; }

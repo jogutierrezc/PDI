@@ -9,6 +9,7 @@ import { consumirFlujo, ErrorRedaccion, mensajeDeCodigo, type ManejadoresRedacci
 import { redactarEnMac, trabajadorActivo } from "../compilador/tareas";
 import type { Ficha, Hallazgo } from "./fichas";
 import type { datosParaPilo, NivelConsolidador, Paquete } from "./logica";
+import type { PlanSeccion } from "./plan";
 
 export interface Consolidador {
   instancia_id: string;
@@ -60,7 +61,7 @@ async function* trozos(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
 }
 
 export async function redactarConsolidado(
-  p: { instancia_id: string; nivel: NivelConsolidador; motor?: "rapido" | "astra"; instruccion?: string; datos: ReturnType<typeof datosParaPilo> },
+  p: { instancia_id: string; nivel: NivelConsolidador; motor?: "rapido" | "astra"; instruccion?: string; orden?: string; datos: ReturnType<typeof datosParaPilo> },
   h: ManejadoresRedaccion = {},
 ): Promise<ResultadoRedaccion> {
   if (await trabajadorActivo()) return redactarEnMac("consolidador", p.instancia_id, p, h);
@@ -93,4 +94,12 @@ export async function validarConPilo(instancia: string, fichas: Ficha[], h: Mane
   const pedido = { instancia_id: instancia, fichas: fichas.map((f) => ({ id: f.id, oficina: f.oficina, tipo: f.tipo, texto: f.texto })) };
   const r = await redactarEnMac("validacion", instancia, pedido, h);
   return (JSON.parse(r.texto) as { problemas: Hallazgo[] }).problemas;
+}
+
+/** Pilo propone qué va en cada sección y con qué fichas. También corre solo en la Mac. */
+export async function planearConPilo(instancia: string, secciones: { clave: string; titulo: string; guia: string }[], fichas: Ficha[], h: ManejadoresRedaccion = {}): Promise<PlanSeccion[]> {
+  if (!(await trabajadorActivo())) throw new ErrorRedaccion("Para planear, Pilo debe estar encendido en la Mac.", "apagado");
+  const pedido = { modo: "plan", instancia_id: instancia, secciones, fichas: fichas.map((f) => ({ id: f.id, oficina: f.oficina, tipo: f.tipo, texto: f.texto })) };
+  const r = await redactarEnMac("consolidador", instancia, pedido, h);
+  return (JSON.parse(r.texto) as { secciones: PlanSeccion[] }).secciones;
 }

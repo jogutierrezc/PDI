@@ -25,20 +25,22 @@ const QUIEN: Record<NivelConsolidador, { que: string; fuentes: string; atribuir:
   },
 };
 
-export function mensajesSistema(d: DatosConsolidador, nivel: NivelConsolidador, motor: Motor, instruccion?: string): string {
+export function mensajesSistema(d: DatosConsolidador, nivel: NivelConsolidador, motor: Motor, instruccion?: string, orden?: string): string {
   const q = QUIEN[nivel];
   return [
     `Eres ${ETIQUETA[motor]}. Escribes la sección «${d.seccion.titulo}» del informe ${d.anio} de «${d.unidad}», que es ${q.que} y consolida ${q.fuentes}.`,
     "",
     "Reglas:",
     "1. Usa solo lo que está en los datos. No inventes hechos, causas, cifras, nombres ni fechas.",
-    `2. Di de dónde viene cada afirmación: nombra ${q.atribuir}.`,
+    `2. Di de dónde viene la información: nombra ${q.atribuir} la primera vez que la uses en cada párrafo, no en cada frase.`,
     d.cifras.length
       ? "3. Las cifras de la lista «cifras» se escriben con su token exacto, por ejemplo [[inv_proy]]; si el valor es null o hay conflicto, di que el dato está pendiente."
       : "3. Usa las cifras de las fichas sin hacer cuentas nuevas, contadas en frases naturales (por ejemplo: «12 grupos, dos menos que la meta de 14»), sin paréntesis ni códigos de ficha.",
     "4. Lo que figure en «pendientes» no lo des por cierto: preséntalo como preliminar o por confirmar.",
     "",
-    "Orden: primero lo más importante, luego el detalle por oficina y al final la proyección institucional que se desprende de los retos y las metas reportadas.",
+    orden
+      ? `La Rectoría aprobó este plan. Desarrolla sus puntos en ese orden, sin agregar temas, con tus palabras y sin copiar sus frases; el cierre es un párrafo completo sobre lo que sigue. Los códigos entre corchetes dicen en qué fichas está cada punto y no se escriben:\n${orden}`
+      : "Orden: primero lo más importante, luego el detalle por oficina y al final la proyección institucional que se desprende de los retos y las metas reportadas.",
     d.seccion.extension ? `Extensión sugerida: ${d.seccion.extension}.` : "",
     "Entrega solo el texto, en párrafos, en español de Colombia, sin títulos ni markdown.",
     instruccion ? `Indicación de quien gestiona el informe: ${instruccion}` : "",

@@ -37,6 +37,8 @@ const AgentesApp = lazy(() => import("./modules/agentes/AgentesApp").then((m) =>
 const PiloApp = lazy(() => import("./modules/pilo-app/PiloApp").then((m) => ({ default: m.PiloApp })));
 const PiloWork = lazy(() => import("./modules/pilo-work/PiloWork").then((m) => ({ default: m.PiloWork })));
 const PiloEliminar = lazy(() => import("./modules/pilo-app/privacidad/EliminarPage").then((m) => ({ default: m.EliminarPage })));
+const PiloContigo = lazy(() => import("./modules/pilo-app/contigo/AcudientePage").then((m) => ({ default: m.AcudientePage })));
+const PiloContigoPermiso = lazy(() => import("./modules/pilo-app/contigo/PermisoPage").then((m) => ({ default: m.PermisoPage })));
 const PiloPolicy = lazy(() => import("./modules/pilo-app/terms/PolicyPage").then((m) => ({ default: m.PolicyPage })));
 
 const Dashboard = lazy(() => import("./routes/Dashboard").then((m) => ({ default: m.Dashboard })));
@@ -369,6 +371,8 @@ export default function App() {
           {/* La política de uso de Mr. Pilo: un documento público, enlazable por sección (#p1…#p6). */}
           <Route path="/pilo-politica" element={<PiloPolicy />} />
           <Route path="/pilo-eliminar-cuenta" element={<PiloEliminar />} />
+          <Route path="/pilo-contigo" element={<PiloContigo />} />
+          <Route path="/pilo-contigo/permiso" element={<PiloContigoPermiso />} />
           <Route path="/tablero" element={<Dashboard />} />
           <Route path="/tablero/pilar/:slug" element={<PillarScorecard />} />
           <Route path="/implementacion" element={<ImplementationPortal />} />

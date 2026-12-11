@@ -138,7 +138,7 @@ describe("las cuatro reglas de oro y las secciones", () => {
   });
 
   it("dice cómo eliminar la cuenta y lleva al formulario", () => {
-    const s = POLICY_SECTIONS.find((x) => x.link);
+    const s = POLICY_SECTIONS.find((x) => x.link?.to === "/pilo-eliminar-cuenta");
     expect(s?.short).toBe("Eliminar la cuenta");
     expect(readFileSync(resolve(process.cwd(), "src/App.tsx"), "utf8")).toContain(`path="${s?.link?.to}"`);
   });

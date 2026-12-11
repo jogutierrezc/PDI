@@ -212,6 +212,21 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
+    short: "Pilo contigo",
+    title: "Pilo contigo: padres, madres y acudientes",
+    blocks: [
+      p("Un padre, madre o acudiente puede pedir un resumen de cómo le va a un estudiante **mayor de edad**. Solo se muestra si el estudiante lo aprueba, confirmando su correo institucional."),
+      list(
+        "**Qué puede ver, si el estudiante lo marca:** una frase sobre cómo va en general, calculada a partir de su historial académico, y consejos para apoyarlo.",
+        "**Qué nunca ve:** notas, promedios, materias, asistencia, salud, contacto, ubicación ni sus conversaciones con Pilo.",
+        "**El estudiante manda:** puede rechazar sin dar explicaciones, cambiar lo que comparte y quitar el permiso cuando quiera. El permiso termina con el semestre.",
+        "**Si no responde en 7 días,** no se comparte nada.",
+      ),
+      p("Del acudiente guardamos su nombre, su correo y el parentesco que declara. De cada permiso, qué se compartió y las fechas en que se pidió, se respondió y se consultó. El resumen no se guarda: se calcula cada vez."),
+    ],
+    link: { to: "/pilo-contigo/permiso", label: "Ver quién puede ver cómo voy" },
+  },
+  {
     short: "Con quién se comparten",
     title: "Con quién se comparten",
     blocks: [

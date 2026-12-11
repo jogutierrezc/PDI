@@ -2,6 +2,9 @@
 
 export const APP_EN: Record<string, string> = {
   "Eliminar mi cuenta": "Delete my account",
+  "¿Es padre, madre o acudiente?": "Are you a parent or guardian?",
+  "Acompañar a un estudiante": "Support a student",
+  "Quién puede ver cómo voy": "Who can see how I'm doing",
   "Cuenta eliminada": "Account deleted",
   "Recibimos su solicitud": "We received your request",
   "Gracias por haber estudiado con Pilo.": "Thank you for studying with Pilo.",
@@ -574,6 +577,9 @@ export const APP_EN: Record<string, string> = {
 
 export const APP_PT: Record<string, string> = {
   "Eliminar mi cuenta": "Excluir minha conta",
+  "¿Es padre, madre o acudiente?": "Você é pai, mãe ou responsável?",
+  "Acompañar a un estudiante": "Acompanhar um estudante",
+  "Quién puede ver cómo voy": "Quem pode ver como estou indo",
   "Cuenta eliminada": "Conta excluída",
   "Recibimos su solicitud": "Recebemos seu pedido",
   "Gracias por haber estudiado con Pilo.": "Obrigado por ter estudado com o Pilo.",

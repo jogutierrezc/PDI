@@ -336,6 +336,11 @@ function MemberPrefs({ state, theme, onTheme }: { state: AccountState; theme: Ap
                   </div>
                 )}
               </dl>
+              {account.rol === "estudiante" && (
+                <a className="pa-btn pa-btn--line pc-out" href="/pilo-contigo/permiso">
+                  {tr("Quién puede ver cómo voy")}
+                </a>
+              )}
               <button type="button" className="pa-btn pa-btn--line pc-out" onClick={() => void state.signOut()}>
                 {tr("Cerrar sesión")}
               </button>

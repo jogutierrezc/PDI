@@ -1165,6 +1165,14 @@ export function AccountGate({ voice, voiceOn, onVoice, theme, onTheme, account, 
           </form>
         )}
 
+        {step === "correo" && (
+          <div className="pc-aside">
+            <p>{tr("¿Es padre, madre o acudiente?")}</p>
+            <Link className="pc-quiet" to="/pilo-contigo">
+              {tr("Acompañar a un estudiante")}
+            </Link>
+          </div>
+        )}
         {step !== "listo" && required && (
           <div className="pc-aside" data-strong={off || undefined}>
             <p>{off ? tr("Las cuentas de Pilo no están disponibles ahora. Intente de nuevo en un momento.") : tr("¿Ya tiene cuenta de Pilo?")}</p>

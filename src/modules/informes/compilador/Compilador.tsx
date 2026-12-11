@@ -23,6 +23,7 @@ import { descargarLibro, leerLibroCompleto } from "../ui/excel";
 import type { HojaExcel } from "../ui/excel";
 import { mensajeDe } from "../ui/comunes";
 import { ESTADO_VACIO, ErrorRedaccion, redactarSeccion, useEstadoCompilacion, useGuardarEstado, useGuardarLibro, useLibrosGuardados, useQuitarLibro } from "./datos";
+import { CANCELADA_POR_LA_PERSONA } from "./tareas";
 import type { EstadoCompilacion, NivelAstra } from "./datos";
 import {
   agruparIndicadores,
@@ -356,7 +357,7 @@ export function Compilador(p: Props) {
     setAviso(`${nuevos.length === 1 ? "Sección armada" : `${nuevos.length} secciones armadas`} sin Pilo. Revise y edite el texto.`);
   };
   const armarFaltantes = () => armarSinPilo(redactables.filter((s) => !estado.borradores.some((b) => b.clave === s.clave)));
-  const cancelar = () => control.current?.abort();
+  const cancelar = () => control.current?.abort(CANCELADA_POR_LA_PERSONA);
   useEffect(() => () => control.current?.abort(), []);
 
   const cambiarTexto = (clave: string, texto: string) =>

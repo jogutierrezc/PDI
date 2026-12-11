@@ -52,7 +52,7 @@ export const PASOS: Paso[] = [
   { c: 4, z: "v-papel", v: "vista", t: "La vista en papel", x: "En cualquier momento puede ver el informe como saldrá en papel, en tamaño Carta o A4, y descargar el PDF oficial." },
   { c: 5, z: "t-head", v: "tablero", gestion: true, t: "Tablero del ciclo", x: "Planeación abre el ciclo del año, fija la fecha límite y el corte, y ve el estado de cada unidad. También decide qué cifras debe justificar cada plantilla, cuántos datos propios se permiten y si se exige fuente y pilar." },
   { c: 5, z: "r-detalle", v: "revision", gestion: true, t: "Revisión", x: "Los informes enviados ya están aprobados. Aquí los lee quien gestiona los informes y quien recibe los de otras unidades; cualquiera de los dos puede devolverlos para modificaciones, con al menos una nota, general o por sección." },
-  { c: 5, z: "c-arbol", v: "consolidador", gestion: true, t: "Consolidador", x: "Las rectorías de campus y la Rectoría General reúnen aquí los informes de las vicerrectorías, decanaturas y oficinas asociadas, ven de dónde sale cada cifra y le piden a Pilo el borrador de cada sección." },
+  { c: 5, z: "c-arbol", v: "consolidador", gestion: true, t: "Consolidador", x: "La Rectoría reúne aquí los informes de las vicerrectorías, Internacionalización y Planeación, elige qué usar, valida la información y le pide a Pilo el borrador de cada sección." },
   { c: 5, z: "k-corpus", v: "capacitacion", gestion: true, t: "Capacitación de Pilo", x: "Aquí aprendo. Planeación me carga los informes de años anteriores y decide qué entra. De lo que se escribe ahora, aprendo cada informe cuando se envía. Nunca aprendo cifras: solo el estilo." },
 ];
 

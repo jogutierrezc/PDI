@@ -1,78 +1,102 @@
 import { describe, expect, it } from "vitest";
 import { leerPedido } from "../../../../supabase/functions/pilo-consolidador/pedido";
-import { consolidarCifras, datosParaPilo, fusionar, indiceDe, seccionesDePilo, textoFinal, type Fuente } from "./logica";
+import { cifrasSinFicha, indexar, leerCifra, porcentajeEscrito, revisarConCodigo, sePuedeUsar } from "./fichas";
+import { datosParaPilo, enDuda, fusionar, seccionesDePilo, type Fuente, type Paquete } from "./logica";
 
-const fuente = (id: string, cifras: Fuente["cifras"], extra: Partial<Fuente> = {}): Fuente => ({
-  instancia_id: id,
-  unit_id: `u-${id}`,
-  nombre: `Oficina ${id}`,
-  tipo: "oficina",
-  campus: "Cúcuta",
+const indicador = (nombre: string, actual: number | null, extra = {}) => ({ id: nombre, criterio: "inv", nombre, unidad: "", mayorMejor: true, actual, anterior: null, meta: null, fuente: "", nota: "", ...extra });
+
+const fuente = (nombre: string, extra: Partial<Fuente> = {}): Fuente => ({
+  instancia_id: nombre,
+  unit_id: nombre,
+  nombre,
+  tipo: "vicerrectoria",
+  campus: "",
   plantilla: "B",
-  estado: "ok",
-  aprobado_en: "2026-11-18T00:00:00Z",
+  estado: "draft",
+  aprobado_en: null,
   secciones: [],
-  cifras,
+  cifras: [],
+  anexos: [],
   ...extra,
 });
-const c = (clave: string, valor: number | null, fuente_tipo = "manual", f = "Oficina") => ({ clave, etiqueta: clave, unidad: "", fuente_tipo, fuente: f, valor });
 
-describe("consolidarCifras", () => {
-  it("suma las cantidades y promedia los porcentajes", () => {
-    const r = consolidarCifras([fuente("a", [c("con", 10), c("ejec", 90)]), fuente("b", [c("con", 5), c("ejec", 80)])]);
-    expect(r.find((x) => x.clave === "con")?.valor).toBe(15);
-    expect(r.find((x) => x.clave === "ejec")?.valor).toBe(85);
+const investigacion = fuente("Vicerrectoría de Investigación", {
+  secciones: [
+    { clave: "s1", contenido: { texto: "Un año de avances.\n\nSeguimos creciendo." } },
+    { clave: "s4", contenido: { indicadores: [indicador("Grupos categorizados", 12, { anterior: 10, meta: 14 }), { ...indicador("Ruta de categorización", null), tipo: "accion" as const, avance_texto: "Dos talleres" }] } },
+    { clave: "s5", contenido: { logros: [{ titulo: "Semillero", resultado: "Se creó en salud pública", anexo: null }] } },
+    { clave: "s6", contenido: { filas: [["Financiación", "", "Convocatorias", ""]] } },
+  ],
+  anexos: [{ n: 1, nombre: "Resolución", descripcion: "Creación del semillero" }],
+});
+
+describe("indexar", () => {
+  const fichas = indexar([investigacion]);
+
+  it("desarma el informe en fichas con su oficina", () => {
+    expect(fichas.map((f) => f.tipo)).toEqual(["texto", "texto", "cifra", "accion", "logro", "reto", "evidencia"]);
+    expect(fichas.map((f) => f.id)).toEqual(["F1", "F2", "F3", "F4", "F5", "F6", "F7"]);
+    expect(fichas.every((f) => f.oficina === "Vicerrectoría de Investigación")).toBe(true);
+    expect(fichas[5].texto).toBe("Reto: Financiación · Oportunidad: Convocatorias");
   });
-  it("sin el dato de una fuente no hay total", () => {
-    const [x] = consolidarCifras([fuente("a", [c("con", 10)]), fuente("b", [c("con", null)])]);
-    expect(x).toMatchObject({ valor: null, estado: "parcial" });
-  });
-  it("no cuenta lo que no está aprobado", () => {
-    const [x] = consolidarCifras([fuente("a", [c("con", 10)]), fuente("b", [c("con", 99)], { estado: "sent" })]);
-    expect(x.valor).toBe(10);
-  });
-  it("la vista previa suma también los borradores", () => {
-    const fs = [fuente("a", [c("con", 10)]), fuente("b", [c("con", 5)], { estado: "draft" })];
-    expect(consolidarCifras(fs, {}, true)[0].valor).toBe(15);
-    const datos = datosParaPilo({ nivel: "campus", unidad: "Rectoría", fuentes: fs }, 2026, "C", seccionesDePilo("C")[0], consolidarCifras(fs, {}, true), true);
-    expect(datos.origenes).toHaveLength(2);
-    expect(datos.pendientes).toEqual(["Oficina b: información preliminar, informe sin aprobar"]);
-  });
-  it("pregunta antes de sumar la misma cifra institucional repetida", () => {
-    const fs = [fuente("a", [c("matric", 2000, "auto", "UDES en Cifras")]), fuente("b", [c("matric", 2000, "auto", "UDES en Cifras")])];
-    expect(consolidarCifras(fs)[0]).toMatchObject({ valor: null, estado: "conflicto", repetido: 2000, suma: 4000 });
-    expect(consolidarCifras(fs, { matric: "unico" })[0].valor).toBe(2000);
-    expect(consolidarCifras(fs, { matric: "suma" })[0].valor).toBe(4000);
+
+  it("las cuentas ya vienen hechas", () => {
+    expect(fichas[2].texto).toBe("Grupos categorizados: 12; meta 14 (no cumplida, diferencia 2); año anterior 10 (subió 2)");
+    expect(leerCifra({ nombre: "Deserción", unidad: "%", actual: 8, meta: 9, anterior: null, mayorMejor: false })).toBe("Deserción: 8 %; meta 9 % (cumplida)");
   });
 });
 
-describe("texto", () => {
-  it("el índice conserva lo escrito y resuelve sus cifras", () => {
-    const f = fuente("a", [c("con", 12)], { secciones: [{ clave: "s1", contenido: { texto: "Se firmaron [[con]] convenios.", filas: [["Reto", "Cupos"]] } }] });
-    expect(indiceDe(f)).toContain("Se firmaron 12 convenios.");
-    expect(indiceDe(f)).toContain("- Reto | Cupos");
+describe("qué informe se puede usar", () => {
+  it("un borrador entra solo con más del 80 % escrito; enviado o aprobado, siempre", () => {
+    // s1, s4, s5, s6 y s7 (evidencias) de 8 secciones: no alcanza.
+    expect(porcentajeEscrito(investigacion)).toBe(63);
+    expect(sePuedeUsar(investigacion)).toBe(false);
+    const casi = { ...investigacion, secciones: [...investigacion.secciones, { clave: "s2", contenido: { pilares: ["p1"] } }, { clave: "s8", contenido: { texto: "En conclusión." } }] };
+    expect(porcentajeEscrito(casi)).toBe(88);
+    expect(sePuedeUsar(casi)).toBe(true);
+    expect(sePuedeUsar({ ...investigacion, estado: "sent" })).toBe(true);
   });
-  it("pone las cifras consolidadas y deja a la vista las que no tienen valor", () => {
-    const cifras = consolidarCifras([fuente("a", [c("con", 1500)])]);
-    expect(textoFinal("Hubo [[con]] convenios y [[sem]] semilleros.", cifras)).toBe("Hubo 1.500 convenios y [[sem]] semilleros.");
+});
+
+describe("revisión sin IA", () => {
+  it("avisa cuando dos oficinas dan valores distintos y cuando falta la cifra", () => {
+    const planeacion = fuente("Planeación", { secciones: [{ clave: "s4", contenido: { indicadores: [indicador("Grupos Categorizados", 15), indicador("Convenios", null)] } }] });
+    const h = revisarConCodigo(indexar([investigacion, planeacion]));
+    expect(h.map((x) => x.tipo).sort()).toEqual(["contradiccion", "incompleto"]);
+    expect(h.find((x) => x.tipo === "contradiccion")?.problema).toContain("dice 15");
   });
-  it("respeta lo ya escrito según el modo", () => {
-    expect(fusionar("Ya hay", "Nuevo", "vacio")).toBeNull();
-    expect(fusionar("Ya hay", "Nuevo", "agregar")).toBe("Ya hay\n\nNuevo");
-    expect(fusionar("Ya hay", "Nuevo", "reemplazar")).toBe("Nuevo");
-    expect(fusionar("", "Nuevo", "vacio")).toBe("Nuevo");
+
+  it("señala los números del texto que no salen de ninguna ficha", () => {
+    expect(cifrasSinFicha("En 2026 hubo 12 grupos de 14 y 37 convenios.", indexar([investigacion]))).toEqual(["37"]);
   });
 });
 
 describe("pedido a Pilo", () => {
-  it("lo acepta la función del servidor en los dos niveles", () => {
-    for (const [nivel, plantilla, tipo] of [["campus", "C", "oficina"], ["general", "D", "sede"]] as const) {
-      const fuentes = [fuente("a", [c("con", 3)], { tipo, secciones: [{ clave: "s1", contenido: { texto: "Hecho." } }] }), fuente("b", [], { estado: "draft" })];
-      const def = seccionesDePilo(plantilla)[0];
-      const datos = datosParaPilo({ nivel, unidad: "Rectoría", fuentes }, 2026, plantilla, def, consolidarCifras(fuentes));
-      const r = leerPedido({ instancia_id: "00000000-0000-4000-a000-000000000001", nivel, datos });
-      expect(r.ok).toBe(true);
-      expect(datos.pendientes).toEqual(["Oficina b: sin entregar"]);
-    }
+  const paquete: Paquete = { nivel: "general", unidad: "Rectoría General", fuentes: [investigacion, fuente("Planeación")] };
+
+  it("solo van las fichas elegidas y las oficinas que aportan alguna; la función lo acepta", () => {
+    const logros = indexar(paquete.fuentes).filter((f) => f.tipo === "logro");
+    const d = datosParaPilo(paquete, 2026, "D", seccionesDePilo("D")[0], logros);
+    expect(d.origenes.map((o) => o.nombre)).toEqual(["Vicerrectoría de Investigación"]);
+    expect(d.indice[0].texto).toBe("[F5] Logro · Logros: Semillero: Se creó en salud pública");
+    expect(d.pendientes).toEqual(["Vicerrectoría de Investigación: información preliminar, informe sin aprobar"]);
+    expect(leerPedido({ instancia_id: "00000000-0000-4000-a000-000000000001", nivel: "general", datos: d }).ok).toBe(true);
+  });
+
+  it("lo que está en duda no llega a Pilo: sale el texto que contradice la cifra, o las dos cifras que chocan", () => {
+    const todas = indexar([investigacion]);
+    const enviado = (h: Parameters<typeof datosParaPilo>[5]) => datosParaPilo(paquete, 2026, "D", seccionesDePilo("D")[0], todas, h).indice[0].texto;
+    const choque = enviado([{ tipo: "contradiccion", fichas: ["F1", "F3"], problema: "No cumplió la meta." }]);
+    expect(choque).not.toContain("[F1]");
+    expect(choque).toContain("[F3]");
+    expect(enviado([{ tipo: "sin_respaldo", fichas: ["F5"], problema: "Sin cifra." }])).not.toContain("[F5]");
+    const dosCifras = [...todas, { ...todas[2], id: "F99" }];
+    expect([...enDuda(dosCifras, [{ tipo: "contradiccion", fichas: ["F3", "F99"], problema: "Valores distintos." }])]).toEqual(["F3", "F99"]);
+  });
+
+  it("no pisa lo escrito sin permiso", () => {
+    expect(fusionar("ya había", "nuevo", "vacio")).toBeNull();
+    expect(fusionar("ya había", "nuevo", "agregar")).toBe("ya había\n\nnuevo");
+    expect(fusionar("", "nuevo", "vacio")).toBe("nuevo");
   });
 });

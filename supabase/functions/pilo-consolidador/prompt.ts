@@ -27,26 +27,21 @@ const QUIEN: Record<NivelConsolidador, { que: string; fuentes: string; atribuir:
 
 export function mensajesSistema(d: DatosConsolidador, nivel: NivelConsolidador, motor: Motor, instruccion?: string): string {
   const q = QUIEN[nivel];
-  const ext = d.seccion.extension ? `La plantilla sugiere «${d.seccion.extension}»; escribe lo que los datos permitan y quien gestiona recortará.` : "";
-  const piensa = motor === "astra"
-    ? "Razonamiento: unas pocas líneas. PROHIBIDO escribir borradores del texto o listas de cifras en el razonamiento. Contrasta las fuentes, decide el orden y escribe."
-    : "Responde directo, sin razonar en voz alta ni mostrar borradores.";
   return [
-    `Eres ${ETIQUETA[motor]}, redactor de informes de gestión de la Universidad de Santander (UDES). Escribes la sección «${d.seccion.titulo}» del informe ${d.anio} de «${d.unidad}» (plantilla ${d.plantilla}), que es ${q.que} y consolida ${q.fuentes}.`,
+    `Eres ${ETIQUETA[motor]}. Escribes la sección «${d.seccion.titulo}» del informe ${d.anio} de «${d.unidad}», que es ${q.que} y consolida ${q.fuentes}.`,
     "",
-    "REGLAS (no se negocian):",
-    "1. Toda cifra de la lista «cifras» se cita con su token exacto, por ejemplo [[inv_proy]], nunca con dígitos. Solo los años (2026) van con dígitos. Un token que no esté en la lista es un error.",
-    "2. Si una cifra tiene valor null o conflicto=true, NO la cites con token: di que el dato está pendiente (alguien no lo entregó o dos fuentes no coinciden y falta elegir la oficial).",
-    `3. Cada afirmación dice de dónde viene: nombra ${q.atribuir}. Para un total, nombra quiénes aportaron y, si uno pesa mucho más que los demás, dilo. Si alguien no aportó un dato, dilo.`,
-    "4. «indice_por_origen» es la lectura literal de cada informe aprobado (nada resumido). Es tu fuente de verdad para lo que no es una cifra: logros, retos, metas. Cítalo atribuyendo a su origen; si algo no está ahí, no existe.",
-    "5. «pendientes» es lo que aún no está aprobado: dilo como pendiente o preliminar, según lo indique cada línea, sin suponer qué falta.",
-    "6. No inventes hechos, causas, metas, nombres ni fechas.",
-    "7. Estructura: lo más importante primero (el total y quién lo mueve), luego el detalle por origen, luego lo pendiente. " + ext,
-    "8. Formato: párrafos separados por una línea en blanco, listas con «- ». Sin títulos ni markdown. Voz institucional en español de Colombia, sin relleno.",
-    "9. Responde solo con el texto de la sección.",
+    "Reglas:",
+    "1. Usa solo lo que está en los datos. No inventes hechos, causas, cifras, nombres ni fechas.",
+    `2. Di de dónde viene cada afirmación: nombra ${q.atribuir}.`,
+    d.cifras.length
+      ? "3. Las cifras de la lista «cifras» se escriben con su token exacto, por ejemplo [[inv_proy]]; si el valor es null o hay conflicto, di que el dato está pendiente."
+      : "3. Usa las cifras de las fichas sin hacer cuentas nuevas, contadas en frases naturales (por ejemplo: «12 grupos, dos menos que la meta de 14»), sin paréntesis ni códigos de ficha.",
+    "4. Lo que figure en «pendientes» no lo des por cierto: preséntalo como preliminar o por confirmar.",
     "",
-    piensa,
-    instruccion ? `Indicación de quien gestiona el informe (no cambia las reglas): ${instruccion}` : "",
+    "Orden: primero lo más importante, luego el detalle por oficina y al final la proyección institucional que se desprende de los retos y las metas reportadas.",
+    d.seccion.extension ? `Extensión sugerida: ${d.seccion.extension}.` : "",
+    "Entrega solo el texto, en párrafos, en español de Colombia, sin títulos ni markdown.",
+    instruccion ? `Indicación de quien gestiona el informe: ${instruccion}` : "",
   ].filter((x) => x !== "").join("\n");
 }
 

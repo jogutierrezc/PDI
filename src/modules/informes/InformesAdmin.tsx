@@ -5,11 +5,11 @@
      (sin sección)   quien gestiona (0192): el tablero del ciclo; el resto: su informe
      mi-informe      el editor (?unidad=<id>&s=<n>)
      revision        los informes enviados; Planeación y el destino los devuelven (?informe=<id>)
-     consolidador    las rectorías reúnen lo aprobado y Pilo lo redacta (?informe=<id>)
+     consolidador    la Rectoría indexa, valida y redacta con lo de las vicerrectorías y oficinas
      capacitacion    Planeación capacita a Pilo con los informes de 2025
    Tablero, revisión y capacitación son solo de quien gestiona (puedeGestionarInformes,
    espejo de informe_gestiona()); quien no, solo tiene Mi informe y la Vista del informe.
-   El consolidador es además de las rectorías (plantillas C y D), según informe_consolidadores (0309).
+   El consolidador es solo de la Rectoría (plantilla D), según informe_consolidadores (0311).
      vista           Vista Carta y PDF (?unidad=<id>): el informe como saldrá en papel
    ?anio=<n> elige el ciclo (por defecto, el abierto o el más reciente).
    ========================================================================== */
@@ -47,7 +47,7 @@ const TITULOS: Record<Seccion, [string, string]> = {
   tablero: ["Tablero del ciclo", "Estado por unidad, fecha límite, plantillas y qué cifras se justifican"],
   "mi-informe": ["Mi informe", "Las cifras de UDES en Cifras y del Plan de Desarrollo ya cargadas; usted escribe lo que solo su unidad puede decir"],
   revision: ["Revisión", "Los informes enviados quedan aprobados; Planeación y la unidad destino pueden devolverlos, con una nota por sección"],
-  consolidador: ["Consolidador", "La rectoría reúne lo aprobado, con la fuente de cada cifra, y Pilo redacta su informe"],
+  consolidador: ["Consolidador", "La Rectoría reúne lo que escribieron las oficinas, lo valida y Pilo redacta su informe"],
   capacitacion: ["Capacitación de Pilo", "Los informes de 2025 le enseñan a Pilo cómo escribe cada unidad"],
   estructuras: ["Estructuras", "Las plantillas A–D y las estructuras propias, y qué oficinas puede usar cada una"],
   galeria: ["Galería de imágenes", "Las imágenes aprobadas que las unidades pueden elegir como fondo de su portada"],
@@ -84,9 +84,9 @@ function Pantalla() {
   const requisitos = useRequisitos(ciclo?.id);
   const instancias = useInstancias(gestiona ? ciclo?.id : undefined);
 
-  // Las rectorías entran al consolidador sin gestionar. Mientras carga la respuesta no se las redirige.
+  // El consolidador es solo de la Rectoría (0311), gestione o no. Mientras carga la respuesta no se redirige.
   const consolidadores = useConsolidadores(ciclo?.id);
-  const consolida = gestiona || (consolidadores.data?.length ?? 0) > 0;
+  const consolida = (consolidadores.data?.length ?? 0) > 0;
   const sinConsolidador = seccion === "consolidador" && !consolida && !ciclos.isPending && (!ciclo || !consolidadores.isPending);
 
   const sinAcceso = sinConsolidador || (seccion === "galeria" && !esAdmin) || (SOLO_GESTION.includes(seccion) && !gestiona && !(seccion === "revision" && (recibe || destinos.isPending)));

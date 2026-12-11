@@ -2,7 +2,7 @@
    Mr. Pilo · la política de uso completa · página pública (/pilo-politica).
 
    Un documento: índice lateral que marca la sección que se lee (en el
-   teléfono, una franja horizontal pegada arriba), seis secciones numeradas,
+   teléfono, una franja horizontal pegada arriba), sus secciones numeradas,
    la versión y un enlace de vuelta a Pilo. Se lee sin sesión y se puede
    enlazar a una sección (#p3). El texto sale de policy.ts.
 
@@ -193,6 +193,11 @@ export function PolicyPage() {
                 {section.blocks.map((block, i) => (
                   <Block key={i} block={block} />
                 ))}
+                {section.link && (
+                  <p>
+                    <Link to={section.link.to}>{section.link.label}</Link>
+                  </p>
+                )}
               </section>
             ))}
 

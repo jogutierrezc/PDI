@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacidad y cuentas de Pilo</title>
+<meta name="claude:search" content="Prototipo del portal de privacidad de Mr. Pilo, de la Universidad de Santander: solicitud de eliminación de cuenta, política de privacidad y tratamiento de datos para las apps móviles, y el flujo de borrado dentro de la app. Estilo azul y dorado de Pilo.">
+<style>
+/* Mundo de Pilo: escena azul donde él acompaña, superficie clara donde se decide. */
+:root{
+  --azul:#0A2D63; --azul-escena:#0E3A7D; --enlace:#1C5CC4;
+  --dorado:#F6B93F; --dorado-tinta:#1D1402;
+  --lienzo:#FFFFFF; --superficie:#F3F6FB; --tinta:#0D1C31; --tinta-2:#44556D; --tinta-3:#5A6B84;
+  --linea:rgba(13,28,49,.12); --ok:#12833A; --peligro:#B42318; --peligro-suave:#FDECEA;
+  --pend:#7A4D00; --pend-suave:#FFF1D1; --boton:#0A2D63;
+  --salida:cubic-bezier(.23,1,.32,1);
+  --sf:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --lienzo:#0B1626; --superficie:#13233A; --tinta:#E9F0FA; --tinta-2:#B3C2D8; --tinta-3:#93A5BF;
+  --linea:rgba(233,240,250,.14); --enlace:#78A9FF; --ok:#4CC27A; --peligro:#FF8A7A; --peligro-suave:#3A1B1B;
+  --pend:#FFD479; --pend-suave:#3A2D0C; --boton:#1C5CC4; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --lienzo:#0B1626; --superficie:#13233A; --tinta:#E9F0FA; --tinta-2:#B3C2D8; --tinta-3:#93A5BF;
+  --linea:rgba(233,240,250,.14); --enlace:#78A9FF; --ok:#4CC27A; --peligro:#FF8A7A; --peligro-suave:#3A1B1B;
+  --pend:#FFD479; --pend-suave:#3A2D0C; --boton:#1C5CC4; color-scheme:dark;}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--lienzo);color:var(--tinta);font:400 17px/1.55 var(--sf);-webkit-font-smoothing:antialiased}
+::selection{background:rgba(246,185,63,.4)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+a{color:var(--enlace);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--enlace);outline-offset:3px;border-radius:6px}
+h1,h2,h3{text-wrap:balance;letter-spacing:-.018em;line-height:1.15}
+p,li{text-wrap:pretty}
+[hidden]{display:none!important}
+
+.cima{position:sticky;top:0;z-index:20;background:var(--azul);color:#F1F6FF}
+.cima-in{max-width:1180px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}
+.marca{display:flex;align-items:center;gap:10px;font-weight:700;margin-right:auto}
+.marca img{width:36px;height:36px;object-fit:contain}
+.marca small{display:block;font-weight:400;font-size:12px;color:#BBD0F0;line-height:1.2}
+.pestanas{display:flex;gap:4px;overflow-x:auto;max-width:100%}
+.pestanas button{white-space:nowrap;min-height:40px;padding:0 16px;border-radius:999px;font-size:15px;font-weight:550;color:#D4E2F7;transition:background-color 160ms var(--salida),color 160ms var(--salida),transform 140ms var(--salida)}
+.pestanas button[aria-selected="true"]{background:#F1F6FF;color:#0A2D63}
+.pestanas button:active{transform:scale(.97)}
+.cima :focus-visible{outline-color:var(--dorado)}
+.aviso{background:var(--pend-suave);color:var(--pend);font-size:14px;text-align:center;padding:7px 16px}
+
+/* ---------- Portal de eliminación ---------- */
+.portal{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);min-height:calc(100vh - 97px)}
+.escena{background:radial-gradient(120% 80% at 30% 0%,var(--azul-escena),var(--azul) 65%);color:#F1F6FF;padding:56px 48px;display:flex;flex-direction:column;justify-content:center}
+.escena-in{max-width:420px;margin-left:auto;width:100%}
+.escena img{width:168px;height:168px;object-fit:contain;display:block;margin-bottom:20px}
+.escena h1{font-size:clamp(30px,3.4vw,46px);font-weight:750}
+.escena p{margin-top:14px;color:#D4E2F7;font-size:18px}
+.escena .plazo{margin-top:28px;padding-top:20px;border-top:1px solid rgba(241,246,255,.2);font-size:15px}
+.escena .plazo strong{color:var(--dorado)}
+.panel{padding:48px 40px 64px;display:flex;flex-direction:column;justify-content:center}
+.panel-in{max-width:560px;width:100%}
+.progreso{display:flex;gap:6px;margin-bottom:28px;list-style:none}
+.progreso li{flex:1;font-size:13px;color:var(--tinta-3);font-weight:550}
+.progreso li::before{content:"";display:block;height:4px;border-radius:2px;background:var(--linea);margin-bottom:8px;transition:background-color 240ms var(--salida)}
+.progreso li.hecho::before,.progreso li[aria-current]::before{background:var(--dorado)}
+.progreso li[aria-current]{color:var(--tinta)}
+.panel h2{font-size:28px;font-weight:720;margin-bottom:8px}
+.panel h2:focus{outline:none}
+.sub{color:var(--tinta-2);margin-bottom:24px}
+fieldset{border:0;margin-bottom:20px}
+legend,.etq{display:block;font-weight:620;font-size:15px;margin-bottom:8px}
+.opcion{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border-radius:16px;background:var(--superficie);border:2px solid transparent;margin-bottom:8px;cursor:pointer;transition:border-color 160ms var(--salida),transform 140ms var(--salida)}
+.opcion:active{transform:scale(.99)}
+.opcion:has(input:checked){border-color:var(--enlace)}
+.opcion input{width:20px;height:20px;margin-top:3px;accent-color:var(--enlace);flex:none}
+.opcion b{display:block;font-weight:620}
+.opcion span{display:block;font-size:15px;color:var(--tinta-2);line-height:1.4}
+.texto{width:100%;height:52px;border-radius:14px;border:2px solid var(--linea);background:var(--lienzo);padding:0 16px;caret-color:var(--enlace);transition:border-color 160ms var(--salida)}
+.texto:focus{border-color:var(--enlace);outline:none}
+.texto[aria-invalid="true"]{border-color:var(--peligro)}
+.codigo{font-size:26px;letter-spacing:.4em;font-variant-numeric:tabular-nums;max-width:240px;text-align:center}
+.error{color:var(--peligro);font-size:14px;margin-top:6px;min-height:21px}
+.ayuda{font-size:14px;color:var(--tinta-3);margin-top:8px}
+.acciones{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.primario,.secundario{min-height:52px;padding:0 26px;border-radius:16px;font-weight:650;transition:transform 140ms var(--salida),filter 140ms var(--salida)}
+.primario{background:var(--boton);color:#fff}
+.secundario{color:var(--enlace)}
+.primario:active,.secundario:active{transform:scale(.97)}
+@media (hover:hover) and (pointer:fine){.primario:hover{filter:brightness(1.15)}.secundario:hover{text-decoration:underline}}
+.balance{margin-bottom:20px}
+.balance h3{font-size:16px;margin-bottom:4px}
+.balance ul{list-style:none;margin-bottom:18px}
+.balance li{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--linea);font-size:15.5px;line-height:1.4}
+.balance svg{width:20px;height:20px;margin-top:1px}
+.borra svg{color:var(--peligro)} .queda svg{color:var(--tinta-3)}
+.mantener{position:relative;overflow:hidden;min-height:56px;padding:0 28px;border-radius:16px;background:var(--peligro-suave);color:var(--peligro);font-weight:700;user-select:none;-webkit-user-select:none;touch-action:none;transition:transform 160ms var(--salida)}
+.mantener .capa{position:absolute;inset:0;display:grid;place-items:center;background:#B42318;color:#fff;clip-path:inset(0 100% 0 0);transition:clip-path 200ms var(--salida)}
+.mantener.apretado{transform:scale(.97)}
+.mantener.apretado .capa{clip-path:inset(0 0 0 0);transition:clip-path 1.8s linear}
+.recibo{background:var(--superficie);border-radius:20px;padding:6px 20px;margin-bottom:16px}
+.recibo div{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--linea);font-size:15.5px}
+.recibo div:last-child{border:0}
+.recibo dt{color:var(--tinta-3)} .recibo dd{font-weight:620;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.otra-via{margin-top:36px;padding-top:20px;border-top:1px solid var(--linea);font-size:15px;color:var(--tinta-2)}
+
+/* ---------- Política ---------- */
+.portada{background:radial-gradient(100% 140% at 15% 0%,var(--azul-escena),var(--azul) 60%);color:#F1F6FF;padding:56px 24px}
+.portada-in{max-width:1080px;margin:0 auto;display:flex;gap:32px;align-items:center;justify-content:space-between}
+.portada h1{font-size:clamp(30px,4.2vw,52px);font-weight:750;max-width:17ch}
+.portada p{margin-top:14px;color:#D4E2F7;max-width:56ch}
+.portada img{width:180px;height:180px;object-fit:contain;flex:none}
+.doc{max-width:1080px;margin:0 auto;padding:40px 24px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:56px}
+.indice{position:sticky;top:84px;align-self:start;max-height:calc(100vh - 104px);overflow:auto}
+.indice a{display:block;padding:6px 12px;border-radius:10px;font-size:14.5px;line-height:1.35;color:var(--tinta-2);text-decoration:none;transition:background-color 160ms var(--salida)}
+.indice a[aria-current="true"]{background:var(--superficie);color:var(--tinta);font-weight:650}
+.cuerpo{max-width:68ch}
+.corto{background:var(--superficie);border-radius:22px;padding:24px 26px;margin-bottom:16px}
+.corto h2{font-size:22px;margin-bottom:10px}
+.corto ul{padding-left:20px}
+.corto li{margin-bottom:6px}
+.cuerpo section{padding-top:36px;scroll-margin-top:60px}
+.cuerpo section h2{font-size:25px;margin-bottom:12px;scroll-margin-top:80px}
+.cuerpo h3{font-size:18px;margin:20px 0 6px}
+.cuerpo p{margin-bottom:12px}
+.cuerpo ul,.cuerpo ol{padding-left:22px;margin-bottom:12px}
+.cuerpo li{margin-bottom:6px}
+.tabla{overflow-x:auto;margin:8px 0 16px}
+table{border-collapse:collapse;width:100%;min-width:540px;font-size:15px;line-height:1.4}
+th,td{text-align:left;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid var(--linea)}
+th{font-size:13.5px;color:var(--tinta-3);font-weight:650}
+.pend{background:var(--pend-suave);color:var(--pend);border-radius:6px;padding:0 6px;font-size:.9em;font-weight:600}
+.cta{display:inline-flex;align-items:center;text-decoration:none;margin-top:6px}
+
+/* ---------- Dentro de la app ---------- */
+.enapp{background:var(--superficie);min-height:calc(100vh - 97px);padding:40px 24px 56px}
+.enapp-in{max-width:880px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:48px;align-items:center}
+.enapp h1{font-size:34px;margin-bottom:14px}
+.enapp p{color:var(--tinta-2);margin-bottom:12px}
+.enapp ol{padding-left:22px;color:var(--tinta-2);margin-bottom:16px}
+.tel{width:100%;max-width:340px;height:700px;margin:0 auto;border-radius:52px;background:var(--lienzo);box-shadow:0 0 0 10px #10161F,0 36px 60px -24px rgba(5,15,35,.5);position:relative;overflow:hidden;isolation:isolate}
+.isla{position:absolute;top:11px;left:50%;width:104px;height:30px;margin-left:-52px;border-radius:18px;background:#000;z-index:5}
+.vistaapp{position:absolute;inset:0;padding:62px 18px 24px;background:var(--superficie);overflow:auto}
+.vistaapp h2{font-size:32px;font-weight:750;margin-bottom:16px}
+.perfil{display:flex;gap:12px;align-items:center;background:var(--lienzo);border-radius:18px;padding:14px;margin-bottom:18px}
+.perfil img{width:52px;height:52px}
+.perfil b{display:block}.perfil span{font-size:13.5px;color:var(--tinta-3)}
+.grupo{background:var(--lienzo);border-radius:18px;margin-bottom:18px;overflow:hidden}
+.grupo button,.grupo div{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:50px;padding:0 16px;border-bottom:1px solid var(--linea);text-align:left;font-size:16px}
+.grupo>*:last-child{border:0}
+.grupo svg{width:16px;height:16px;color:var(--tinta-3)}
+.grupo .rojo{color:var(--peligro)}
+.grupo button:active{background:var(--linea)}
+.telon{position:absolute;inset:0;background:rgba(5,15,35,.45);opacity:0;pointer-events:none;transition:opacity 240ms var(--salida);z-index:6}
+.hoja{position:absolute;left:0;right:0;bottom:0;z-index:7;background:var(--lienzo);border-radius:30px 30px 0 0;padding:10px 22px 26px;transform:translateY(105%);visibility:hidden;transition:transform 420ms cubic-bezier(.32,.72,0,1),visibility 0s 420ms;text-align:center}
+.abierta .telon{opacity:1;pointer-events:auto}
+.abierta .hoja{transform:none;visibility:visible;transition:transform 420ms cubic-bezier(.32,.72,0,1)}
+.asa{width:38px;height:5px;border-radius:3px;background:var(--linea);margin:0 auto 10px}
+.hoja img{width:92px;height:92px;object-fit:contain}
+.hoja h3{font-size:21px;margin:6px 0 8px}
+.hoja p{font-size:15px;line-height:1.4;margin-bottom:16px}
+.hoja .mantener,.hoja .primario{width:100%;margin-bottom:6px}
+
+@media (max-width:860px){
+  .portal,.enapp-in,.doc{grid-template-columns:minmax(0,1fr)}
+  .portal{min-height:0}
+  .escena{padding:28px 24px}
+  .escena-in,.panel-in{margin:0 auto;max-width:560px}
+  .escena img{width:96px;height:96px;margin-bottom:10px}
+  .panel{padding:28px 20px 48px}
+  .doc{gap:8px}
+  .indice{position:static;max-height:none;columns:2;column-gap:8px}
+  .portada img{display:none}
+}
+@media (max-width:480px){.indice{columns:1}.cima-in{padding:10px 12px}.pestanas{width:100%}.pestanas button{flex:1;white-space:normal;line-height:1.2;padding:4px 6px;font-size:13.5px}.progreso li span{display:none}}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .hoja,.abierta .hoja{transition:none}
+}
+</style>
+</head>
+<body>
+<header class="cima">
+  <div class="cima-in">
+    <div class="marca"><img src="{{feliz}}" alt=""><div>Mr. Pilo<small>Universidad de Santander</small></div></div>
+    <nav class="pestanas" role="tablist" aria-label="Secciones">
+      <button role="tab" data-v="eliminar" aria-selected="true">Eliminar mi cuenta</button>
+      <button role="tab" data-v="privacidad" aria-selected="false">Política de privacidad</button>
+      <button role="tab" data-v="app" aria-selected="false">Dentro de la app</button>
+    </nav>
+  </div>
+</header>
+<div class="aviso">Prototipo para revisión: no envía correos ni borra cuentas.</div>
+
+<!-- ============ PORTAL ============ -->
+<main class="portal" id="v-eliminar">
+  <div class="escena">
+    <div class="escena-in">
+      <img id="cara" src="{{feliz}}" alt="Pilo">
+      <h1 id="titular">Su cuenta y sus datos son suyos</h1>
+      <p id="dicho">Desde aquí pide que eliminemos su cuenta de Mr. Pilo y de las aplicaciones móviles de la UDES. No necesita tener la app instalada.</p>
+      <div class="plazo">Es gratis. Respondemos en un máximo de <strong>15 días hábiles</strong>, como fija la Ley 1581 de 2012.</div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-in">
+      <ol class="progreso" id="progreso">
+        <li aria-current="step"><span>Su solicitud</span></li><li><span>Verificación</span></li><li><span>Confirmación</span></li><li><span>Comprobante</span></li>
+      </ol>
+
+      <form class="paso" data-p="0" novalidate>
+        <h2 tabindex="-1">¿Qué quiere eliminar?</h2>
+        <p class="sub">Elija una opción y escriba el correo con el que usa Pilo.</p>
+        <fieldset aria-label="Qué eliminar">
+          <label class="opcion"><input type="radio" name="alcance" value="cuenta" checked><div><b>Mi cuenta y todos mis datos</b><span>Perfil, carnet, respuestas guardadas y acceso. No se puede deshacer.</span></div></label>
+          <label class="opcion"><input type="radio" name="alcance" value="datos"><div><b>Solo algunos datos</b><span>Borra las respuestas guardadas y los datos del carnet. La cuenta sigue activa.</span></div></label>
+        </fieldset>
+        <label class="etq" for="correo">Correo institucional</label>
+        <input class="texto" id="correo" type="email" autocomplete="email" inputmode="email" placeholder="nombre@mail.udes.edu.co" aria-describedby="e-correo">
+        <div class="error" id="e-correo" role="alert"></div>
+        <div class="acciones"><button class="primario" type="submit">Enviarme el código</button></div>
+      </form>
+
+      <form class="paso" data-p="1" novalidate hidden>
+        <h2 tabindex="-1">Confirme que es usted</h2>
+        <p class="sub">Si <b id="a-quien"></b> tiene una cuenta, le llegará un código de 6 cifras. Vence en 10 minutos.</p>
+        <label class="etq" for="cod">Código</label>
+        <input class="texto codigo" id="cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="e-cod">
+        <div class="error" id="e-cod" role="alert"></div>
+        <p class="ayuda">En este prototipo sirven seis cifras cualesquiera.</p>
+        <div class="acciones"><button class="primario" type="submit">Verificar código</button><button class="secundario" type="button" data-ir="0">Cambiar el correo</button></div>
+      </form>
+
+      <div class="paso" data-p="2" hidden>
+        <h2 tabindex="-1" id="t-conf">Revise antes de eliminar</h2>
+        <div class="balance">
+          <h3>Se elimina</h3>
+          <ul class="borra" id="l-borra"></ul>
+          <h3>Se conserva</h3>
+          <ul class="queda" id="l-queda"></ul>
+        </div>
+        <div class="acciones">
+          <button class="mantener" type="button" id="borrar"><span class="rot">Mantenga pulsado para eliminar</span><span class="capa" aria-hidden="true">Siga pulsando…</span></button>
+          <button class="secundario" type="button" data-ir="0">Cancelar</button>
+        </div>
+        <p class="ayuda">Mantenga el botón (o la tecla Espacio) durante dos segundos.</p>
+      </div>
+
+      <div class="paso" data-p="3" hidden>
+        <h2 tabindex="-1">Recibimos su solicitud</h2>
+        <p class="sub">Guarde este comprobante. También le llegará al correo.</p>
+        <dl class="recibo">
+          <div><dt>Radicado (ejemplo)</dt><dd id="r-num"></dd></div>
+          <div><dt>Correo</dt><dd id="r-correo"></dd></div>
+          <div><dt>Pedido</dt><dd id="r-alcance"></dd></div>
+          <div><dt>Fecha</dt><dd id="r-hoy"></dd></div>
+          <div><dt>Respuesta a más tardar</dt><dd id="r-limite"></dd></div>
+        </dl>
+        <p class="ayuda">El plazo se cuenta en días hábiles; los festivos pueden correr la fecha.</p>
+        <div class="acciones"><button class="secundario" type="button" data-ir="0">Hacer otra solicitud</button></div>
+      </div>
+
+      <div class="otra-via">¿Ya no tiene acceso a ese correo? Escriba a <a href="mailto:habeasdata@udes.edu.co">habeasdata@udes.edu.co</a> o llame al (607) 651 6500, ext. 1653.</div>
+    </div>
+  </div>
+</main>
+
+<!-- ============ POLÍTICA ============ -->
+<main id="v-privacidad" hidden>
+  <div class="portada">
+    <div class="portada-in">
+      <div>
+        <h1>Política de privacidad y tratamiento de datos</h1>
+        <p>Mr. Pilo y las aplicaciones móviles de la Universidad de Santander. Adaptada de la Política REG-PI-001-UDES, versión 03. Borrador del 11 de diciembre de 2026, pendiente de aprobación jurídica.</p>
+      </div>
+      <img src="{{bien}}" alt="">
+    </div>
+  </div>
+  <div class="doc">
+    <nav class="indice" id="indice" aria-label="Contenido de la política"></nav>
+    <article class="cuerpo">
+      <div class="corto">
+        <h2>En pocas palabras</h2>
+        <ul>
+          <li>Sus conversaciones con Pilo se guardan en su dispositivo.</li>
+          <li>No vendemos sus datos ni mostramos publicidad de terceros.</li>
+          <li>Notas y cursos de Génesis y Moodle se consultan solo si usted lo autoriza, y no se guardan en Pilo.</li>
+          <li>Puede eliminar su cuenta desde la app o desde esta página.</li>
+        </ul>
+      </div>
+
+      <section id="s1" data-t="Responsable">
+        <h2>1. Quién responde por sus datos</h2>
+        <p><b>Universidad de Santander (UDES)</b>, institución de educación superior de derecho privado, sin ánimo de lucro, con personería jurídica 810 de 1996 y reconocida como universidad por la Resolución 6216 de 2005 del Ministerio de Educación Nacional.</p>
+        <ul>
+          <li>Domicilio: Calle 70 No. 55-210, Lagos del Cacique, Bucaramanga, Colombia.</li>
+          <li>Correo: <a href="mailto:habeasdata@udes.edu.co">habeasdata@udes.edu.co</a></li>
+          <li>Teléfono: (607) 651 6500, ext. 1653.</li>
+          <li>Oficial de Protección de Datos Personales: Dirección de Gestión Documental.</li>
+        </ul>
+      </section>
+
+      <section id="s2" data-t="A qué aplica">
+        <h2>2. A qué aplica</h2>
+        <p>A Mr. Pilo en Android, iPhone, iPad, Mac y Apple Watch, a su versión web y a las demás aplicaciones móviles que publique la Universidad con esta política. Complementa la política institucional; en lo no previsto aquí, rige aquella.</p>
+        <p>Cumple la Constitución Política (artículo 15), la Ley 1581 de 2012, el Decreto 1377 de 2013 y el Decreto 1074 de 2015. Para las personas que estén en el Espacio Económico Europeo aplica además el Reglamento (UE) 2016/679 (RGPD).</p>
+      </section>
+
+      <section id="s3" data-t="Qué datos tratamos">
+        <h2>3. Qué datos tratamos y para qué</h2>
+        <div class="tabla"><table>
+          <thead><tr><th>Dato</th><th>Para qué</th><th>Dónde queda</th></tr></thead>
+          <tbody>
+            <tr><td>Nombre, correo institucional, usuario, perfil y sede</td><td>Crear su cuenta y reconocerlo</td><td>Servidores de la Universidad</td></tr>
+            <tr><td>Preferencias: apodo, trato, extensión de respuestas, programa y lo que escriba sobre usted</td><td>Adaptar las respuestas</td><td>Servidores de la Universidad</td></tr>
+            <tr><td>Datos del carnet que usted agregue: programa, semestre, cargo, código, contacto y, si quiere, grupo sanguíneo</td><td>Mostrar su carnet digital</td><td>Servidores de la Universidad</td></tr>
+            <tr><td>Respuestas que usted decide guardar</td><td>Que pueda volver a verlas</td><td>Servidores de la Universidad; solo usted las ve</td></tr>
+            <tr><td>Conversaciones</td><td>Mantener su historial</td><td>Su dispositivo</td></tr>
+            <tr><td>Texto de la pregunta y pasajes de los archivos que adjunte</td><td>Redactar la respuesta</td><td>Se envían al proveedor de IA sin su nombre ni su correo; el archivo no se guarda</td></tr>
+            <tr><td>Voz, solo mientras pulsa para dictar</td><td>Convertirla en texto</td><td>Servicio de voz del sistema del teléfono; Pilo no guarda la grabación</td></tr>
+            <tr><td>Notas, récord académico y cursos (Génesis y Moodle)</td><td>Mostrárselos cuando lo pida</td><td>No se guardan en Pilo; el permiso queda en su dispositivo</td></tr>
+            <tr><td>Fecha del último ingreso, intentos fallidos y una huella diaria de uso</td><td>Seguridad y límites de uso</td><td>Servidores de la Universidad</td></tr>
+          </tbody>
+        </table></div>
+        <p>También conservamos, sin su nombre, preguntas que Pilo no supo responder y respuestas verificadas con fuentes de la Universidad, para mejorar el servicio.</p>
+      </section>
+
+      <section id="s4" data-t="Permisos del teléfono">
+        <h2>4. Permisos del teléfono</h2>
+        <ul>
+          <li><b>Internet:</b> para consultar a Pilo.</li>
+          <li><b>Micrófono y reconocimiento de voz:</b> solo mientras usted pulsa para dictar. Puede negarlos y escribir.</li>
+        </ul>
+        <p>La app no pide su ubicación ni sus contactos y no lo rastrea entre otras aplicaciones.</p>
+      </section>
+
+      <section id="s5" data-t="Autorización">
+        <h2>5. Su autorización y los principios que seguimos</h2>
+        <p>Tratamos sus datos con su consentimiento previo, expreso e informado, que otorga al crear la cuenta. Queda registro de la fecha y la forma en que lo dio. No se necesita autorización en los casos que señala la ley, como una orden judicial, una urgencia médica o fines estadísticos sin identificarlo.</p>
+        <p>Seguimos los principios de legalidad, finalidad, libertad, veracidad, transparencia, acceso y circulación restringida, seguridad y confidencialidad.</p>
+        <p>Según el RGPD, las bases del tratamiento son la prestación del servicio que usted pide (su cuenta), su consentimiento (micrófono, Génesis, Moodle y datos del carnet) y el interés legítimo en mantener el servicio seguro.</p>
+      </section>
+
+      <section id="s6" data-t="Datos sensibles">
+        <h2>6. Datos sensibles</h2>
+        <p>El único dato sensible que la app puede guardar es el <b>grupo sanguíneo</b> del carnet. Es opcional, no está obligado a darlo y puede borrarlo cuando quiera.</p>
+        <p>No escriba en el chat información de salud, orientación política o sexual, creencias, datos financieros ni otros datos sensibles, suyos o de terceros.</p>
+      </section>
+
+      <section id="s7" data-t="Menores de edad">
+        <h2>7. Niños, niñas y adolescentes</h2>
+        <p>Respetamos su interés superior y sus derechos prevalentes. El tratamiento de datos de menores requiere la autorización de su representante legal, a quien informamos los riesgos y el uso responsable de los datos.</p>
+        <p><span class="pend">Por definir: edad mínima de uso y cómo se recoge la autorización del representante.</span></p>
+      </section>
+
+      <section id="s8" data-t="Con quién se comparten">
+        <h2>8. Con quién se comparten</h2>
+        <p>Con proveedores que procesan datos por encargo de la Universidad, como los de inteligencia artificial para texto y voz. Algunos están fuera de Colombia, así que hay transmisión internacional, sujeta a la Ley 1581 de 2012 (artículo 26), al Decreto 1377 de 2013 y, cuando aplique, a las garantías del capítulo V del RGPD. <span class="pend">Por confirmar: lista de proveedores y países.</span></p>
+        <p>También con autoridades judiciales o administrativas cuando la ley lo exija. No vendemos ni alquilamos datos personales.</p>
+      </section>
+
+      <section id="s9" data-t="Cuánto se conservan">
+        <h2>9. Cuánto tiempo se conservan</h2>
+        <p>Mientras su cuenta esté activa y siga vigente la relación con la Universidad, salvo que pida eliminarlos antes. Lo que la ley obligue a conservar se guarda por el tiempo que ella fije.</p>
+        <p>Las copias de seguridad se sobrescriben en un máximo de <span class="pend">por definir: número de días</span>.</p>
+      </section>
+
+      <section id="s10" data-t="Sus derechos">
+        <h2>10. Sus derechos</h2>
+        <ul>
+          <li>Conocer, actualizar y rectificar sus datos.</li>
+          <li>Pedir prueba de la autorización que dio y saber qué uso se les ha dado.</li>
+          <li>Revocar la autorización, total o parcialmente, y pedir que se supriman.</li>
+          <li>Acceder gratis a sus datos.</li>
+          <li>Presentar una queja ante la Superintendencia de Industria y Comercio, después de reclamar ante la Universidad.</li>
+        </ul>
+        <p>Si le aplica el RGPD, además puede pedir una copia portable de sus datos, limitar u oponerse al tratamiento y reclamar ante la autoridad de protección de datos de su país.</p>
+        <p>Pueden ejercerlos usted, sus causahabientes o su representante, acreditando la calidad en que actúan.</p>
+      </section>
+
+      <section id="s11" data-t="Cómo ejercerlos">
+        <h2>11. Cómo ejercerlos y en cuánto tiempo</h2>
+        <p>Escriba a <a href="mailto:habeasdata@udes.edu.co">habeasdata@udes.edu.co</a>, radique una comunicación en Gestión Documental o use el formulario de eliminación. Indique quién es, qué pide y adjunte lo que quiera hacer valer.</p>
+        <div class="tabla"><table>
+          <thead><tr><th>Solicitud</th><th>Plazo</th><th>Prórroga máxima</th></tr></thead>
+          <tbody>
+            <tr><td>Consulta</td><td>10 días hábiles</td><td>5 días hábiles</td></tr>
+            <tr><td>Reclamo, corrección o supresión</td><td>15 días hábiles</td><td>8 días hábiles</td></tr>
+            <tr><td>Solicitudes bajo el RGPD</td><td>1 mes</td><td>2 meses, si es compleja</td></tr>
+          </tbody>
+        </table></div>
+        <p>Si al reclamo le falta información, se la pedimos dentro de los 5 días siguientes. Si pasan dos meses sin respuesta, se entiende desistido. Cuando le apliquen los dos regímenes, cumplimos el plazo más corto.</p>
+      </section>
+
+      <section id="s12" data-t="Eliminar la cuenta">
+        <h2>12. Eliminar su cuenta</h2>
+        <p>Puede hacerlo en la app (<b>Yo → Eliminar mi cuenta</b>) o en el formulario web. Se borran la cuenta, el perfil, los datos del carnet y las respuestas guardadas.</p>
+        <p>No se borra: su cuenta institucional de correo o Microsoft; sus registros académicos y laborales en la Universidad; lo que la ley obligue a conservar; las preguntas anónimas que ya no pueden asociarse a usted; y la constancia de su solicitud.</p>
+        <p>La Universidad puede negar una supresión cuando exista un deber legal o contractual de conservar el dato, cuando borrarlo obstaculice actuaciones judiciales o administrativas, o cuando sea necesario para proteger sus propios intereses o el interés público. En ese caso le explicamos el motivo.</p>
+        <p><a class="primario cta" href="#eliminar">Ir al formulario de eliminación</a></p>
+      </section>
+
+      <section id="s13" data-t="Seguridad">
+        <h2>13. Seguridad</h2>
+        <p>Aplicamos medidas técnicas, humanas y administrativas para evitar la pérdida, alteración, consulta o uso no autorizado de los datos. Cada persona solo puede leer los suyos, y quienes administran las bases de datos están obligados a guardar reserva. Si ocurre un incidente que los ponga en riesgo, lo informamos a la autoridad competente y, cuando corresponda, a usted.</p>
+      </section>
+
+      <section id="s14" data-t="Uso de Pilo">
+        <h2>14. Condiciones de uso de Pilo</h2>
+        <p>Pilo es un apoyo académico basado en inteligencia artificial. Puede equivocarse o estar desactualizado: verifique lo que responde antes de usarlo. No resuelve por usted exámenes ni trabajos calificables, y el uso de sus textos debe citarse según las normas de la Universidad.</p>
+      </section>
+
+      <section id="s15" data-t="Cambios y vigencia">
+        <h2>15. Cambios y vigencia</h2>
+        <p>Si esta política cambia de forma importante, la app se lo avisa y pide su aceptación otra vez; también se publica en www.udes.edu.co. Rige desde <span class="pend">por definir: fecha de aprobación</span>.</p>
+      </section>
+    </article>
+  </div>
+</main>
+
+<!-- ============ DENTRO DE LA APP ============ -->
+<main class="enapp" id="v-app" hidden>
+  <div class="enapp-in">
+    <div>
+      <h1>Eliminar la cuenta, sin salir de Pilo</h1>
+      <p>Apple exige que quien puede crear una cuenta en la app también pueda iniciar su eliminación allí. Google pide eso y además la página web.</p>
+      <ol>
+        <li>Abrir <b>Yo</b>.</li>
+        <li>Tocar <b>Eliminar mi cuenta</b>.</li>
+        <li>Leer qué se borra y mantener pulsado.</li>
+      </ol>
+      <p>Como la persona ya inició sesión, no se le pide código y la cuenta se borra en el momento. Pruébelo en el teléfono.</p>
+    </div>
+    <div class="tel" id="tel">
+      <div class="isla"></div>
+      <div class="vistaapp" id="yo">
+        <h2>Yo</h2>
+        <div class="perfil"><img src="{{feliz}}" alt=""><div><b>Estudiante de ejemplo</b><span>nombre@mail.udes.edu.co</span></div></div>
+        <div class="grupo">
+          <div>Idioma<span style="color:var(--tinta-3)">Español</span></div>
+          <button type="button" data-ir-v="privacidad">Política de privacidad <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 3 5 5-5 5"/></svg></button>
+        </div>
+        <div class="grupo">
+          <button type="button">Cerrar sesión</button>
+          <button type="button" class="rojo" id="abrir">Eliminar mi cuenta</button>
+        </div>
+      </div>
+      <div class="vistaapp" id="adios" hidden style="text-align:center;padding-top:150px">
+        <img src="{{bien}}" alt="" style="width:130px">
+        <h2 style="font-size:24px;margin-top:10px">Cuenta eliminada</h2>
+        <p style="font-size:15px">Gracias por haber estudiado con Pilo.</p>
+        <button type="button" class="secundario" id="repetir">Repetir la prueba</button>
+      </div>
+      <div class="telon" id="telon"></div>
+      <div class="hoja" role="dialog" aria-labelledby="h-t" id="hoja">
+        <div class="asa"></div>
+        <img src="{{cuidado}}" alt="">
+        <h3 id="h-t">¿Eliminar su cuenta?</h3>
+        <p>Se borran su perfil, su carnet y sus respuestas guardadas. Su correo de la UDES y sus notas en Génesis no cambian. No se puede deshacer.</p>
+        <button class="mantener" type="button" id="borrar-app"><span class="rot">Mantenga pulsado para eliminar</span><span class="capa" aria-hidden="true">Siga pulsando…</span></button>
+        <button class="secundario" type="button" id="cerrar">Conservar mi cuenta</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+(function(){
+"use strict";
+var IMG={feliz:"{{feliz}}",piensa:"{{piensa}}",cuidado:"{{cuidado}}",bien:"{{bien}}"};
+var $=function(s){return document.querySelector(s)}, $$=function(s){return [].slice.call(document.querySelectorAll(s))};
+var quieto=matchMedia("(prefers-reduced-motion: reduce)").matches;
+var anima=function(el,desde){ if(window.gsap&&!quieto) gsap.fromTo(el,desde,{opacity:1,x:0,y:0,scale:1,duration:.32,ease:"power3.out",stagger:.05,clearProps:"all",overwrite:true}); };
+
+/* Vistas por hash */
+var VISTAS=["eliminar","privacidad","app"];
+function ver(){
+  var h=location.hash.slice(1), v=VISTAS.indexOf(h)>=0?h:(/^s\d+$/.test(h)?"privacidad":"eliminar");
+  VISTAS.forEach(function(n){$("#v-"+n).hidden=n!==v});
+  $$(".pestanas button").forEach(function(b){b.setAttribute("aria-selected",String(b.dataset.v===v))});
+  if(/^s\d+$/.test(h)) $("#"+h).scrollIntoView(); else scrollTo({top:0,behavior:"instant"});
+  if(secs) marcar();
+}
+function ir(v){ if(location.hash==="#"+v) ver(); else location.hash=v; }
+$$(".pestanas button").forEach(function(b){b.onclick=function(){ir(b.dataset.v)}});
+$$("[data-ir-v]").forEach(function(b){b.onclick=function(){ir(b.dataset.irV)}});
+addEventListener("hashchange",ver);
+
+/* Índice */
+var secs=$$(".cuerpo section");
+$("#indice").innerHTML=secs.map(function(s){return '<a href="#'+s.id+'">'+s.dataset.t+'</a>'}).join("");
+function marcar(){
+  if($("#v-privacidad").hidden)return;
+  var act=secs[0].id;
+  secs.forEach(function(s){if(s.getBoundingClientRect().top<160)act=s.id});
+  $$("#indice a").forEach(function(a){a.setAttribute("aria-current",String(a.hash==="#"+act))});
+}
+addEventListener("scroll",marcar,{passive:true}); marcar();
+
+/* Pasos del portal */
+var ESCENAS=[
+  [IMG.feliz,"Su cuenta y sus datos son suyos","Desde aquí pide que eliminemos su cuenta de Mr. Pilo y de las aplicaciones móviles de la UDES. No necesita tener la app instalada."],
+  [IMG.piensa,"Primero, saber que es usted","El código evita que otra persona borre su cuenta."],
+  [IMG.cuidado,"Un momento antes de seguir","Lea qué se borra y qué se queda. Después no hay forma de recuperarlo."],
+  [IMG.bien,"Listo, ya está en camino","Le escribiremos cuando la eliminación termine."]
+];
+var actual=0, correo="", alcance="cuenta";
+function paso(n){
+  actual=n;
+  $$(".paso").forEach(function(p){p.hidden=+p.dataset.p!==n});
+  $$("#progreso li").forEach(function(li,i){
+    li.classList.toggle("hecho",i<n);
+    if(i===n) li.setAttribute("aria-current","step"); else li.removeAttribute("aria-current");
+  });
+  $("#cara").src=ESCENAS[n][0]; $("#titular").textContent=ESCENAS[n][1]; $("#dicho").textContent=ESCENAS[n][2];
+  var p=$('.paso[data-p="'+n+'"]');
+  anima(p,{opacity:0,x:18});
+  anima($("#cara"),{opacity:0,scale:.92,y:8});
+  p.querySelector("h2").focus({preventScroll:true});
+  var arriba=$(".panel").getBoundingClientRect().top;
+  if(arriba<0) $(".panel").scrollIntoView();
+}
+$$("[data-ir]").forEach(function(b){b.onclick=function(){paso(+b.dataset.ir)}});
+function fallo(campo,msg){campo.setAttribute("aria-invalid",String(!!msg)); $("#"+campo.getAttribute("aria-describedby")).textContent=msg; if(msg)campo.focus();}
+
+$('.paso[data-p="0"]').onsubmit=function(e){
+  e.preventDefault();
+  var c=$("#correo"), v=c.value.trim().toLowerCase();
+  if(!/^[^\s@]+@([a-z0-9-]+\.)?udes\.edu\.co$/.test(v)) return fallo(c,v?"Use un correo de la UDES, por ejemplo nombre@mail.udes.edu.co.":"Escriba su correo para enviarle el código.");
+  fallo(c,""); correo=v; alcance=$('input[name="alcance"]:checked').value;
+  $("#a-quien").textContent=v; $("#cod").value=""; fallo($("#cod"),""); paso(1);
+};
+var X='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 8 8m0-8-8 8"/></svg>';
+var CANDADO='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="9" width="12" height="8" rx="2"/><path d="M7 9V7a3 3 0 0 1 6 0v2"/></svg>';
+$('.paso[data-p="1"]').onsubmit=function(e){
+  e.preventDefault();
+  var c=$("#cod");
+  if(!/^\d{6}$/.test(c.value)) return fallo(c,"El código tiene 6 cifras. Revise el correo que le enviamos.");
+  fallo(c,"");
+  var todo=alcance==="cuenta";
+  var borra=todo?["Su cuenta y su usuario","Nombre, perfil, sede y preferencias","Datos del carnet digital","Respuestas guardadas"]:["Respuestas guardadas","Datos del carnet digital"];
+  var queda=todo?["Su correo institucional y su cuenta de Microsoft","Sus registros académicos y laborales en la Universidad","Preguntas anónimas que ya no pueden asociarse a usted","La constancia de esta solicitud"]:["Su cuenta, su perfil y sus preferencias","La constancia de esta solicitud"];
+  var li=function(ic){return function(t){return "<li>"+ic+"<span>"+t+"</span></li>"}};
+  $("#l-borra").innerHTML=borra.map(li(X)).join(""); $("#l-queda").innerHTML=queda.map(li(CANDADO)).join("");
+  paso(2); anima($$(".balance li"),{opacity:0,y:6});
+};
+function habiles(n){var d=new Date();while(n){d.setDate(d.getDate()+1);if(d.getDay()%6)n--}return d}
+var fecha=function(d){return d.toLocaleDateString("es-CO",{day:"numeric",month:"long",year:"numeric"})};
+
+/* Mantener pulsado: suelta antes y no pasa nada */
+function mantener(btn,hecho){
+  var t=null;
+  var soltar=function(){clearTimeout(t);t=null;btn.classList.remove("apretado")};
+  var apretar=function(){if(t)return;btn.classList.add("apretado");t=setTimeout(function(){soltar();hecho()},1800)};
+  btn.addEventListener("pointerdown",function(e){if(e.button===0)apretar()});
+  ["pointerup","pointerleave","pointercancel","blur"].forEach(function(ev){btn.addEventListener(ev,soltar)});
+  btn.addEventListener("keydown",function(e){if(e.key===" "||e.key==="Enter"){e.preventDefault();if(!e.repeat)apretar()}});
+  btn.addEventListener("keyup",function(e){if(e.key===" "||e.key==="Enter")soltar()});
+  btn.addEventListener("contextmenu",function(e){e.preventDefault()});
+}
+mantener($("#borrar"),function(){
+  $("#r-num").textContent="PILO-"+new Date().getFullYear()+"-"+String(Math.floor(Math.random()*9000)+1000);
+  $("#r-correo").textContent=correo;
+  $("#r-alcance").textContent=alcance==="cuenta"?"Eliminar la cuenta":"Borrar algunos datos";
+  $("#r-hoy").textContent=fecha(new Date()); $("#r-limite").textContent=fecha(habiles(15));
+  paso(3); anima($$(".recibo div"),{opacity:0,y:6});
+});
+
+/* App */
+var tel=$("#tel");
+function hoja(si){tel.classList.toggle("abierta",si); setTimeout(function(){(si?$("#cerrar"):$("#abrir")).focus({preventScroll:true})},si?60:0)}
+$("#abrir").onclick=function(){hoja(true)};
+$("#cerrar").onclick=$("#telon").onclick=function(){hoja(false)};
+$("#hoja").addEventListener("keydown",function(e){if(e.key==="Escape")hoja(false)});
+mantener($("#borrar-app"),function(){tel.classList.remove("abierta");$("#yo").hidden=true;$("#adios").hidden=false;anima($("#adios"),{opacity:0,y:12})});
+$("#repetir").onclick=function(){$("#adios").hidden=true;$("#yo").hidden=false};
+
+ver();
+})();
+</script>
+</body>
+</html>

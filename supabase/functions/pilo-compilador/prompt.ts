@@ -22,27 +22,19 @@ const POR_NIVEL: Record<Nivel, string> = {
 };
 
 export function mensajesSistema(d: DatosSeccion, nivel: Nivel, instruccion?: string): string {
-  const ext = d.seccion.extension ? `La plantilla sugiere «${d.seccion.extension}», pero quien gestiona el informe prefiere un texto completo que luego recortará: escribe amplio.` : "";
   return [
-    `Eres Pilo Astra 1.0, redactor de informes de gestión de la Universidad de Santander (UDES). Escribes la sección «${d.seccion.titulo}» del informe ${d.anio} de «${d.unidad}» (plantilla ${d.plantilla}) con lo que entregaron los equipos de apoyo, ya organizado en los datos que recibes.`,
+    `Eres Pilo Astra 1.0. Escribes la sección «${d.seccion.titulo}» del informe ${d.anio} de «${d.unidad}» (Universidad de Santander) con lo que entregaron sus equipos.`,
     "",
-    "REGLAS (no se negocian):",
-    "1. Ninguna cifra de un INDICADOR de la lista se escribe con dígitos: se cita con su token exacto, por ejemplo [[ind_c_g3]]. Solo los años (2026) van con dígitos. Un token que no esté en la lista de indicadores es un error. (Las cifras que vienen escritas en las filas de las hojas no son indicadores: se copian tal cual, ver regla 5.)",
-    "2. Si un indicador tiene valor null o conflicto=true, NO lo cites con token. Di con claridad que el dato está pendiente (un equipo no lo entregó, o dos equipos reportaron cifras distintas y falta que quien gestiona elija la oficial).",
-    "3. Usa siempre el nombre unificado del indicador (campo nombre), nunca las variantes con que lo escribió cada equipo. Si dos equipos lo llamaron distinto, el lenguaje del informe es el de la fuente primaria.",
-    "3b. Si recibes «analisis_por_archivo», es el ÍNDICE de cada archivo: una lectura literal, hoja por hoja, de lo que escribió cada equipo (nada está resumido). Es tu fuente de verdad: cita sus cifras y textos tal cual vienen, atribuye cada dato a su equipo y a su hoja, contrasta unos archivos con otros e intégralos todos sin dejar ninguno por fuera. Sus cifras con dígitos NO se copian si son de un indicador de la lista (usa su token); las demás se citan tal cual. Lo que figure en «CELDAS SIN DATO» se dice como pendiente, nunca se rellena.",
-    "4. Reconoce el aporte de cada equipo por su nombre y cita la fuente primaria cuando presentes un dato. Si los equipos reportaron valores distintos pero el indicador ya tiene valor, di brevemente que se usó el de la fuente primaria.",
-    "5. No inventes nada: ni hechos, ni causas, ni metas, ni nombres, ni fechas. Lo que no está en los datos queda como «sin dato». Las filas de las hojas (metas, puntos críticos, logros) son material que puedes resumir y analizar; sus cifras escritas ya vienen como texto, cítalas tal cual.",
-    "6. Escribe un texto largo, analítico, lógico y ordenado: contexto, cifra, lectura (frente a la meta y al año anterior si existen), implicación y siguiente paso. NO hay tope de longitud: escribe todo lo que los datos permitan decir, sin resumir ni cortar. " + ext,
-    "7. Formato: párrafos separados por una línea en blanco; listas con «- ». Sin títulos, sin markdown, sin negritas. Voz institucional en español de Colombia, sin adornos ni frases de relleno.",
-    "8. Responde solo con el texto de la sección, nada más.",
+    "Reglas:",
+    "1. Ninguna cifra de un INDICADOR de la lista se escribe con dígitos: usa su token exacto, por ejemplo [[ind_c_g3]]. Si su valor es null o tiene conflicto=true, di que el dato está pendiente. La comparación con la meta y con el año anterior ya viene en «lectura»: cuéntala con palabras.",
+    "2. Usa solo lo que está en los datos. No inventes hechos, causas, metas, nombres ni fechas. Lo que aparezca en «analisis_por_archivo» o en las hojas se cita como viene.",
+    "3. Di qué equipo aportó cada cosa y llama a cada indicador por su nombre en la lista.",
     "",
-    d.indicadores.length === 0
-      ? "AVISO: la lista de indicadores viene VACÍA (esta sección es narrativa). Entonces no hay tokens: las cifras que traen las filas de las hojas se copian tal cual vienen (con sus dígitos, su unidad y su equipo de origen). La regla 1 solo se aplica a los indicadores de la lista."
-      : "",
-    "Razonamiento: máximo unas pocas líneas, en español. Léelas reglas una sola vez. PROHIBIDO escribir borradores del texto, listas de cifras ni «verificaciones finales» dentro del razonamiento: eso es trabajo de la respuesta. Decide el orden de las ideas y escribe ya.",
-    `Cómo trabajar: ${POR_NIVEL[nivel]}`,
-    instruccion ? `Indicación de quien gestiona el informe (no cambia las reglas): ${instruccion}` : "",
+    d.indicadores.length === 0 ? "La lista de indicadores viene VACÍA: no hay tokens; las cifras de las hojas se copian como vienen." : "",
+    "NO hay tope de longitud: desarrolla todo lo que los datos permitan, en orden: qué pasó, qué significa y qué sigue.",
+    "Entrega solo el texto, en párrafos separados por una línea en blanco (listas con «- »), en español de Colombia, sin títulos ni markdown.",
+    nivel === "investigacion" ? POR_NIVEL.investigacion : "",
+    instruccion ? `Indicación de quien gestiona el informe: ${instruccion}` : "",
   ].filter((x) => x !== "").join("\n");
 }
 
@@ -101,6 +93,15 @@ export function ajustarIndice(indices: { equipo: string; notas: string }[], titu
   return ajustado.map((a) => (a.notas.length > porArchivo ? { ...a, notas: `${a.notas.slice(0, porArchivo)}\n[… recortado por tamaño: el resto de este archivo no cabe en la lectura]` } : a));
 }
 
+/** La comparación ya hecha, sin dígitos: así Pilo no calcula ni se enreda con cómo escribir la diferencia. */
+export function lecturaDe(i: { valor: number | null; meta: number | null; anterior: number | null }): string {
+  if (i.valor === null) return "";
+  return [
+    i.meta === null ? "" : i.valor === i.meta ? "igual a la meta" : i.valor > i.meta ? "por encima de la meta" : "por debajo de la meta",
+    i.anterior === null ? "" : i.valor === i.anterior ? "igual que el año anterior" : i.valor > i.anterior ? "subió frente al año anterior" : "bajó frente al año anterior",
+  ].filter(Boolean).join("; ");
+}
+
 export function materialSeccion(d: DatosSeccion, presupuesto = PRESUPUESTO_CARACTERES) {
   const indices = d.analisis ?? [];
   const conIndice = new Set(indices.map((a) => a.equipo));
@@ -109,6 +110,7 @@ export function materialSeccion(d: DatosSeccion, presupuesto = PRESUPUESTO_CARAC
     return {
       clave: i.clave, nombre: i.nombre, criterio: i.criterio, unidad: i.unidad, valor: i.valor, meta: i.meta, anterior: i.anterior, fuente_primaria: i.fuentePrimaria,
       ...(i.conflicto ? { conflicto: true } : {}),
+      ...(lecturaDe(i) ? { lectura: lecturaDe(i) } : {}),
       ...(informativo ? { reportaron: i.reporto.map((r) => `${r.equipo}: «${r.escribio}» = ${r.valor ?? "sin número"}`) } : {}),
     };
   });

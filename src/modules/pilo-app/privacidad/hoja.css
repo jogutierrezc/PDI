@@ -1,0 +1,45 @@
+/* «Eliminar mi cuenta» dentro de la app. Solo colores del tema. */
+
+.pe-ask {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-bad);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pe-sheet {
+  --mt-bg: color-mix(in srgb, var(--c-bad) 14%, transparent);
+  --mt-ink: var(--c-bad);
+  --mt-fill: var(--c-bad);
+  --mt-fill-ink: var(--c-sheet);
+  display: grid;
+  gap: 10px;
+  padding: 0 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+}
+
+.pe-sheet img {
+  justify-self: center;
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+}
+
+.pe-sheet h2 {
+  margin: 0;
+  font-size: 21px;
+}
+
+.pe-sheet p {
+  margin: 0 0 4px;
+  color: var(--c-ink2);
+}
+
+.pe-sheet .pe-sheet__bad {
+  color: var(--c-bad);
+}

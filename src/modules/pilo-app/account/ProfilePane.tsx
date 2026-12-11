@@ -34,6 +34,7 @@ import { readVisitor, visitorNick, visitorNickProblem, writeVisitor } from "./vi
 import { Benefits, Field, Msg, Seg, ThemePicker } from "./parts";
 import { tr, useLang } from "../../../components/pilo/i18n";
 import { MisDatos } from "../yo/MisDatos";
+import { EliminarCuenta } from "../privacidad/EliminarCuenta";
 import { LimitesCard } from "../limites/LimitesCard";
 import { DisenoSwitch } from "../diseno-ui";
 
@@ -112,6 +113,7 @@ export function ProfilePane({
                 {tr("Cerrar sesión")}
               </button>
             </div>
+            <EliminarCuenta onGone={() => void state.signOut()} />
           </div>
         </section>
         {look}
@@ -337,6 +339,7 @@ function MemberPrefs({ state, theme, onTheme }: { state: AccountState; theme: Ap
               <button type="button" className="pa-btn pa-btn--line pc-out" onClick={() => void state.signOut()}>
                 {tr("Cerrar sesión")}
               </button>
+              <EliminarCuenta onGone={() => void state.signOut()} />
             </div>
           </section>
         </div>

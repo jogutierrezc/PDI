@@ -12,6 +12,7 @@ import { supabase } from "../../../lib/supabase";
 import { FaltaMigracion } from "../../rankings/noticias";
 import type { DatosParaPilo, Decisiones, BorradorSeccion } from "./logica";
 import type { HojaLeida } from "../ui/excel";
+import { redactarEnMac, trabajadorActivo } from "./tareas";
 
 type ErrorBase = { code?: string; message?: string };
 const falta = (e: ErrorBase) => e.code === "42P01" || e.code === "PGRST205" || (/informe_compilacion/.test(e.message ?? "") && /does not exist|schema cache/i.test(e.message ?? ""));
@@ -183,6 +184,8 @@ async function* trozos(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
 }
 
 export async function redactarSeccion(p: { instancia_id: string; nivel: NivelAstra; instruccion?: string; fase?: "archivo" | "final"; archivo?: string; datos: DatosParaPilo }, h: ManejadoresRedaccion = {}): Promise<ResultadoRedaccion> {
+  // Con la Mac de Pilo encendida la redacción va por tarea, sin límite de tiempo; si no, por la función de borde.
+  if (await trabajadorActivo()) return redactarEnMac("compilador", p.instancia_id, p, h);
   const base = (import.meta.env.VITE_SUPABASE_URL ?? "http://localhost:54321").replace(/\/+$/, "");
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "public-anon-key";
   let token = anonKey;

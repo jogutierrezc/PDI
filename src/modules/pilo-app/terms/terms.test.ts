@@ -35,21 +35,20 @@ function fakeStorage() {
 }
 
 describe("la versión y lo que sigue por definir", () => {
-  it("la política tiene versión, y la fecha y el canal de datos no se inventan", () => {
+  it("la política tiene versión y canal de datos, y la fecha no se inventa", () => {
+    expect(DATA_CHANNEL).toBe("habeasdata@udes.edu.co");
     expect(POLICY_VERSION).toMatch(/\S/);
-    // Mientras el dueño no los defina, la página dice «por definir»: ni una fecha ni un correo de mentira.
+    // Mientras el dueño no la defina, la página dice «por definir»: ni una fecha de mentira.
     if (POLICY_DATE === null) expect(versionLine()).toBe(`Versión ${POLICY_VERSION} · fecha por definir`);
-    if (DATA_CHANNEL === null) expect(dataChannel()).toEqual({ text: "el canal de protección de datos de la UDES (por definir)", pending: true });
+    expect(dataChannel(null)).toEqual({ text: "el canal de protección de datos de la UDES (por definir)", pending: true });
     expect(versionLine("2", "1 de noviembre de 2026")).toBe("Versión 2 · 1 de noviembre de 2026");
     expect(versionLine("2", "  ")).toBe("Versión 2 · fecha por definir");
     expect(dataChannel("datos@ejemplo.test")).toEqual({ text: "datos@ejemplo.test" });
   });
 
-  it("lo pendiente está marcado en el código para el dueño", () => {
-    const code = source("terms/policy.ts");
-    expect(code.match(/\/\/ POR DEFINIR por el dueño\nexport const (POLICY_DATE|DATA_CHANNEL)/g)).toHaveLength(2);
-    // Ningún correo escrito en el texto de la política.
-    expect(code).not.toMatch(/[\w.]+@[\w.]+\.\w+/);
+  it("lo pendiente está marcado para el dueño y se ve en la página", () => {
+    expect(source("terms/policy.ts")).toMatch(/\/\/ POR DEFINIR por el dueño\nexport const POLICY_DATE/);
+    expect(richParts("en [[por definir: días]].")).toEqual([{ text: "en " }, { text: "por definir: días", pending: true }, { text: "." }]);
   });
 });
 
@@ -82,7 +81,7 @@ describe("la aceptación guardada en el dispositivo", () => {
     expect(acceptanceState(old, "2")).toBe("cambio");
     // También si se vuelve a una anterior: lo aceptado es esa versión y no otra.
     expect(mustAccept(acceptanceRecord("2"), "1")).toBe(true);
-    // La sección 6 promete avisar el cambio: la puerta tiene ese aviso.
+    // La última sección promete avisar el cambio: la puerta tiene ese aviso.
     expect(GATE_CHANGED_LEAD).toMatch(/cambió/);
     expect(source("terms/TermsGate.tsx")).toContain("changed ? GATE_CHANGED_LEAD : GATE_LEAD");
   });
@@ -115,31 +114,33 @@ describe("la aceptación guardada en el dispositivo", () => {
   });
 });
 
-describe("las cuatro reglas de oro y las seis secciones", () => {
+describe("las cuatro reglas de oro y las secciones", () => {
   it("son cuatro reglas, con su título y su texto", () => {
     expect(GOLDEN_RULES.map((r) => r.title)).toEqual(["Pilo es un apoyo, no un experto infalible", "Verifique siempre las respuestas", "Las decisiones son suyas", "Su privacidad está protegida"]);
     expect(new Set(GOLDEN_RULES.map((r) => r.id)).size).toBe(4);
     for (const r of GOLDEN_RULES) expect(r.text.length, r.id).toBeGreaterThan(40);
   });
 
-  it("son seis secciones numeradas, en orden y con ancla propia", () => {
-    expect(POLICY_SECTIONS.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(POLICY_SECTIONS.map((s) => s.id)).toEqual(["p1", "p2", "p3", "p4", "p5", "p6"]);
+  it("las secciones van numeradas, en orden y con ancla propia", () => {
+    expect(POLICY_SECTIONS.map((s) => s.n)).toEqual(POLICY_SECTIONS.map((_, i) => i + 1));
+    expect(POLICY_SECTIONS.map((s) => s.id)).toEqual(POLICY_SECTIONS.map((_, i) => `p${i + 1}`));
     for (const s of POLICY_SECTIONS) expect(s.blocks.length, s.id).toBeGreaterThan(0);
+    // La tarjeta de autorización enlaza a #p4.
+    expect(POLICY_SECTIONS[3].short).toBe("Génesis y Moodle");
   });
 
   it("el índice nombra cada sección y enlaza a su ancla", () => {
-    expect(policyIndex()).toEqual([
-      { id: "p1", href: "#p1", label: "1. Qué es Pilo" },
-      { id: "p2", href: "#p2", label: "2. Uso responsable" },
-      { id: "p3", href: "#p3", label: "3. Privacidad y datos" },
-      { id: "p4", href: "#p4", label: "4. Génesis y Moodle" },
-      { id: "p5", href: "#p5", label: "5. Propiedad intelectual" },
-      { id: "p6", href: "#p6", label: "6. Aceptación" },
-    ]);
+    expect(policyIndex()[0]).toEqual({ id: "p1", href: "#p1", label: "1. Responsable" });
+    expect(policyIndex()).toHaveLength(POLICY_SECTIONS.length);
     expect(sectionFromHash("#p4")).toBe("p4");
     expect(sectionFromHash("p4")).toBe("p4");
-    for (const hash of ["", "#", "#p7", "#toc", "#P1"]) expect(sectionFromHash(hash), hash).toBeNull();
+    for (const hash of ["", "#", "#p99", "#toc", "#P1"]) expect(sectionFromHash(hash), hash).toBeNull();
+  });
+
+  it("dice cómo eliminar la cuenta y lleva al formulario", () => {
+    const s = POLICY_SECTIONS.find((x) => x.link);
+    expect(s?.short).toBe("Eliminar la cuenta");
+    expect(readFileSync(resolve(process.cwd(), "src/App.tsx"), "utf8")).toContain(`path="${s?.link?.to}"`);
   });
 
   it("el índice marca la sección que se lee", () => {

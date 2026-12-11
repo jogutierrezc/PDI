@@ -1,6 +1,19 @@
 /* Traducciones de app. El español es la clave. */
 
 export const APP_EN: Record<string, string> = {
+  "Eliminar mi cuenta": "Delete my account",
+  "Cuenta eliminada": "Account deleted",
+  "Recibimos su solicitud": "We received your request",
+  "Gracias por haber estudiado con Pilo.": "Thank you for studying with Pilo.",
+  "La revisará una persona y le responderemos al correo.": "A person will review it and we will reply by email.",
+  "Radicado": "Reference number",
+  "¿Eliminar su cuenta?": "Delete your account?",
+  "Se borran su perfil, su carnet y sus respuestas guardadas. Su correo de la UDES y sus notas en Génesis no cambian. No se puede deshacer.": "Your profile, ID card and saved answers are erased. Your UDES email and your grades in Génesis stay the same. This cannot be undone.",
+  "No pudimos eliminar la cuenta. Revise su internet e intente de nuevo.": "We couldn't delete the account. Check your connection and try again.",
+  "Mantenga pulsado para eliminar": "Press and hold to delete",
+  "Siga pulsando…": "Keep holding…",
+  "Eliminando…": "Deleting…",
+  "Conservar mi cuenta": "Keep my account",
   "Despertando a Pilo…": "Waking up Pilo…",
   "Pilo lo espera adentro": "Pilo is waiting for you inside",
   "Pilo está descansando": "Pilo is resting",
@@ -560,6 +573,19 @@ export const APP_EN: Record<string, string> = {
 };
 
 export const APP_PT: Record<string, string> = {
+  "Eliminar mi cuenta": "Excluir minha conta",
+  "Cuenta eliminada": "Conta excluída",
+  "Recibimos su solicitud": "Recebemos seu pedido",
+  "Gracias por haber estudiado con Pilo.": "Obrigado por ter estudado com o Pilo.",
+  "La revisará una persona y le responderemos al correo.": "Uma pessoa vai analisá-lo e responderemos por e-mail.",
+  "Radicado": "Protocolo",
+  "¿Eliminar su cuenta?": "Excluir sua conta?",
+  "Se borran su perfil, su carnet y sus respuestas guardadas. Su correo de la UDES y sus notas en Génesis no cambian. No se puede deshacer.": "Seu perfil, sua carteirinha e suas respostas salvas são apagados. Seu e-mail da UDES e suas notas no Génesis não mudam. Não é possível desfazer.",
+  "No pudimos eliminar la cuenta. Revise su internet e intente de nuevo.": "Não conseguimos excluir a conta. Verifique sua internet e tente de novo.",
+  "Mantenga pulsado para eliminar": "Mantenha pressionado para excluir",
+  "Siga pulsando…": "Continue pressionando…",
+  "Eliminando…": "Excluindo…",
+  "Conservar mi cuenta": "Manter minha conta",
   "Despertando a Pilo…": "Acordando o Pilo…",
   "Pilo lo espera adentro": "O Pilo espera por você lá dentro",
   "Pilo está descansando": "O Pilo está descansando",

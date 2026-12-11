@@ -35,6 +35,7 @@ const SURFACES = [
   "src/modules/pilo-app/PiloApp.tsx",
   "src/modules/pilo-app/account/AccountGate.tsx",
   "src/modules/pilo-app/account/ProfilePane.tsx",
+  "src/modules/pilo-app/privacidad/EliminarCuenta.tsx",
   "src/modules/pilo-app/carnet/CarnetPane.tsx",
   "src/modules/pilo-app/carnet/Hojas.tsx",
   "src/modules/pilo-app/carnet/Sheet.tsx",

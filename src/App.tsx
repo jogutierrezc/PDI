@@ -36,6 +36,7 @@ const PiloEmbed = lazy(() => import("./modules/pilo-embed/PiloEmbed").then((m) =
 const AgentesApp = lazy(() => import("./modules/agentes/AgentesApp").then((m) => ({ default: m.AgentesApp })));
 const PiloApp = lazy(() => import("./modules/pilo-app/PiloApp").then((m) => ({ default: m.PiloApp })));
 const PiloWork = lazy(() => import("./modules/pilo-work/PiloWork").then((m) => ({ default: m.PiloWork })));
+const PiloEliminar = lazy(() => import("./modules/pilo-app/privacidad/EliminarPage").then((m) => ({ default: m.EliminarPage })));
 const PiloPolicy = lazy(() => import("./modules/pilo-app/terms/PolicyPage").then((m) => ({ default: m.PolicyPage })));
 
 const Dashboard = lazy(() => import("./routes/Dashboard").then((m) => ({ default: m.Dashboard })));
@@ -367,6 +368,7 @@ export default function App() {
           <Route path="/agentes/*" element={<AgentesApp />} />
           {/* La política de uso de Mr. Pilo: un documento público, enlazable por sección (#p1…#p6). */}
           <Route path="/pilo-politica" element={<PiloPolicy />} />
+          <Route path="/pilo-eliminar-cuenta" element={<PiloEliminar />} />
           <Route path="/tablero" element={<Dashboard />} />
           <Route path="/tablero/pilar/:slug" element={<PillarScorecard />} />
           <Route path="/implementacion" element={<ImplementationPortal />} />

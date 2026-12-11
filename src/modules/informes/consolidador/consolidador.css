@@ -11,14 +11,15 @@
 .cons-tabla pre { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 0.8rem; margin: 8px 0 0; }
 .cons-tabla .cons-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cons-sub { display: block; font-size: 0.8rem; opacity: 0.7; }
-.cons-aportes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.cons-aportes li { display: flex; justify-content: space-between; gap: 16px; }
-.cons-aviso td { background: #fcefd3; }
 .cons-sec { display: grid; gap: 10px; justify-items: start; }
 .cons-sec__cab { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; width: 100%; }
 .cons-sec details { width: 100%; }
 .cons-texto { width: 100%; resize: vertical; line-height: 1.6; }
-.cons-vista { white-space: pre-wrap; line-height: 1.6; max-width: 72ch; }
-.cons-previa { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
-.cons-previa input { margin-top: 4px; width: 18px; height: 18px; }
+.cons-check { width: 18px; height: 18px; flex: none; margin-top: 3px; }
 .cons-banda { background: #fcefd3; border-radius: 8px; padding: 10px 14px; margin: 0; }
+.cons-oficina summary { cursor: pointer; }
+.cons-fichas { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.cons-fichas label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; line-height: 1.5; }
+.cons-fila { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.cons-fila > span { flex: 1 1 320px; line-height: 1.5; }
+.cons-hallazgo p { margin: 0; }

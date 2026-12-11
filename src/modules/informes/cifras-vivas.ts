@@ -33,9 +33,15 @@ export const esPropia = (t: FuenteTipo) => !esViva(t);
 /** Enviado o aprobado: las cifras son la foto. */
 export const congelado = (estado: EstadoInstancia | null | undefined) => estado === "sent" || estado === "ok";
 
+/** La cifra como la reportó la unidad: hasta dos decimales (no se redondea a uno) y la unidad separada por un
+ *  espacio duro, para que nunca quede pegada («12 estudiantes», «85,5 %») ni se parta en dos renglones.
+ *  El «$» va delante, como se escribe en Colombia. */
 export function formatoCifra(v: number | null | undefined, unidad = ""): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  return `${v.toLocaleString("es-CO", { maximumFractionDigits: 1 })}${unidad}`;
+  const n = v.toLocaleString("es-CO", { maximumFractionDigits: 2 });
+  const u = unidad.trim();
+  if (!u) return n;
+  return u === "$" ? `$\u00A0${n}` : `${n}\u00A0${u}`;
 }
 
 export type Semaforo = "ok" | "mid" | "bad";
@@ -52,9 +58,9 @@ export function semaforo(valor: number | null, meta: number | null, mayorMejor =
 /** Variación con signo, calculada (nunca tecleada): «+75», «−0,8 pp». */
 export function variacion(valor: number | null, anterior: number | null, unidad = ""): string | null {
   if (valor === null || anterior === null) return null;
-  const d = Math.round((valor - anterior) * 10) / 10;
+  const d = Math.round((valor - anterior) * 100) / 100;
   const signo = d > 0 ? "+" : d < 0 ? "−" : "";
-  return `${signo}${Math.abs(d).toLocaleString("es-CO")}${unidad.trim() === "%" ? " pp" : ""}`;
+  return `${signo}${Math.abs(d).toLocaleString("es-CO")}${unidad.trim() === "%" ? "\u00A0pp" : ""}`;
 }
 
 /** Resultado de una meta a partir de programado y alcanzado. */

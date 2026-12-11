@@ -87,11 +87,15 @@ describe("cifras vivas", () => {
     expect(semaforo(10, 8, false)).toBe("bad");
     expect(semaforo(null, 8)).toBeNull();
     expect(variacion(2840, 2765)).toBe("+75");
-    expect(variacion(7.8, 8.6, " %")).toBe("−0,8 pp");
+    expect(variacion(7.8, 8.6, " %")).toBe("−0,8\u00A0pp");
     expect(resultadoMeta(6, 6)).toBe("Cumplida");
     expect(resultadoMeta(6, 4)).toBe("Parcial");
     expect(resultadoMeta(2, 3)).toBe("Superada");
-    expect(formatoCifra(2840.25, " %")).toBe("2.840,3 %");
+    expect(formatoCifra(2840.25, " %")).toBe("2.840,25\u00A0%");
+    expect(formatoCifra(12, "estudiantes")).toBe("12\u00A0estudiantes");
+    expect(formatoCifra(85.5, "%")).toBe("85,5\u00A0%");
+    expect(formatoCifra(5000000, "$")).toBe("$\u00A05.000.000");
+    expect(formatoCifra(4.256)).toBe("4,26");
   });
 
   it("lee números escritos a la colombiana", () => {

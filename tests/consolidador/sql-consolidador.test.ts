@@ -14,6 +14,7 @@ const VICE = "00000000-0000-4000-b000-000000000002";
 const INTER = "00000000-0000-4000-b000-0000000000d1";
 
 interface Paquete {
+  sin_informe: string[];
   fuentes: { nombre: string; tipo: string; estado: string; secciones: unknown[]; cifras: { clave: string; valor: number | null; meta: number | null }[]; anexos: unknown[] }[];
 }
 const fuentes = (q: Query, inst: string) =>
@@ -52,6 +53,13 @@ describe("0311 · consolidador de la Rectoría", () => {
     expect(vice.secciones).toHaveLength(1);
     expect(vice.cifras.map((c) => [c.clave, Number(c.valor), Number(c.meta)])).toEqual([["gru", 12, 14]]);
     expect(vice.anexos).toEqual([]);
+  });
+
+  it("nombra las vicerrectorías que no han abierto su informe", async () => {
+    await t.q("insert into public.units (id, kind, code, name, slug, substantive_function) values (gen_random_uuid(), 'vicerrectoria', 'PR-VSI', 'Vicerrectoría sin informe (prueba)', 'prueba-vice-sin', 'ensenanza')");
+    const p = await t.asUser(P.rector, (q) => fuentes(q, rect));
+    expect(p.sin_informe).toContain("Vicerrectoría sin informe (prueba)");
+    expect(p.fuentes.map((f) => f.nombre)).not.toContain("Vicerrectoría sin informe (prueba)");
   });
 
   it("solo la Rectoría lo usa", async () => {

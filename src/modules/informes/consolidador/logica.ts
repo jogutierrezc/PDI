@@ -41,6 +41,8 @@ export interface Paquete {
   nivel: NivelConsolidador;
   unidad: string;
   fuentes: Fuente[];
+  /** Oficinas que deberían alimentar el informe y no lo han abierto en el ciclo (0314). */
+  sin_informe?: string[];
 }
 
 /** Las secciones que Pilo redacta: las de texto y las que consolidan por función. */

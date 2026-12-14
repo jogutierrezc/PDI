@@ -130,7 +130,8 @@ function Mesa({ informe, ciclo }: { informe: Informe; ciclo: CicloRow }) {
 }
 
 function Oficinas({ paquete, sin, cambiar }: { paquete: Paquete; sin: Set<string>; cambiar: (id: string) => void }) {
-  if (!paquete.fuentes.length) return <Vacio>Ninguna vicerrectoría, ni Internacionalización ni Planeación, ha abierto su informe en este ciclo.</Vacio>;
+  const faltan = paquete.sin_informe ?? [];
+  if (!paquete.fuentes.length && !faltan.length) return <Vacio>Ninguna vicerrectoría, ni Internacionalización ni Planeación, ha abierto su informe en este ciclo.</Vacio>;
   return (
     <div className="inf-card cons-tabla">
       <table>
@@ -162,6 +163,19 @@ function Oficinas({ paquete, sin, cambiar }: { paquete: Paquete; sin: Set<string
               </tr>
             );
           })}
+          {faltan.map((nombre) => (
+            <tr key={nombre}>
+              <td>
+                <input type="checkbox" className="cons-check" aria-label={`Usar el informe de ${nombre}`} disabled checked={false} readOnly />
+              </td>
+              <td>
+                <b>{nombre}</b>
+                <span className="cons-sub">No ha abierto su informe en este ciclo. Ábralo desde el Tablero del ciclo.</span>
+              </td>
+              <td>Sin informe</td>
+              <td className="cons-num">—</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

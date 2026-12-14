@@ -30,6 +30,8 @@ export interface ResultadoLibro {
   paginaDe: ReadonlyMap<string, number>;
   /** Alto medido de una línea de párrafo, por unidad. */
   lineas: ReadonlyMap<string, number>;
+  /** Anchos de columna con que se midió cada tabla, para dibujar igual sus trozos. */
+  anchos: ReadonlyMap<string, readonly number[]>;
   /** Las fuentes y las imágenes estaban listas al medir: los números son los del PDF. */
   exacto: boolean;
 }
@@ -59,8 +61,9 @@ async function esperarListo(raiz: HTMLElement): Promise<boolean> {
   return exacto;
 }
 
-function medirUnidades(raiz: HTMLElement, unidades: readonly Unidad[]): { items: ItemPaginado[]; lineas: Map<string, number> } {
+function medirUnidades(raiz: HTMLElement, unidades: readonly Unidad[]): { items: ItemPaginado[]; lineas: Map<string, number>; anchos: Map<string, number[]> } {
   const lineas = new Map<string, number>();
+  const anchos = new Map<string, number[]>();
   const items = unidades.map((u, n): ItemPaginado => {
     const el = raiz.children[n] as HTMLElement | undefined;
     const alto = el ? el.getBoundingClientRect().height : 0;
@@ -76,16 +79,19 @@ function medirUnidades(raiz: HTMLElement, unidades: readonly Unidad[]): { items:
       lineas.set(u.clave, linea);
       return { ...base, partes: Array.from({ length: n }, () => linea), cabeza: 0, cabezaSiguientes: 0, pie: Math.max(0, alto - n * linea), minPrimero: 2, minUltimo: 2 };
     }
-    const filas = Array.from(el.querySelectorAll<HTMLElement>("tbody tr"));
-    if (filas.length < 5) return base;
+    // Cada tbody es un bloque que no se parte: un dato con su nota, o un indicador con sus sedes.
+    const filas = Array.from(el.querySelectorAll<HTMLElement>("tbody"));
+    if (filas.length < 2) return base;
+    anchos.set(u.clave, Array.from(el.querySelectorAll<HTMLElement>("thead th"), (th) => th.offsetWidth));
     const top = el.getBoundingClientRect().top;
     const alturas = filas.map((f) => f.getBoundingClientRect().height);
     const cabeza = filas[0].getBoundingClientRect().top - top;
-    const enc = el.querySelector<HTMLElement>("thead")?.getBoundingClientRect().height ?? 0;
+    // En las hojas siguientes se repite el encabezado y, si lo hay, el título «(continúa)».
+    const enc = (el.querySelector<HTMLElement>("thead")?.getBoundingClientRect().height ?? 0) + (el.querySelector("table[data-continua]") ? 7 * PX_POR_MM : 0);
     const suma = alturas.reduce((t, h) => t + h, 0);
-    return { ...base, partes: alturas, cabeza, cabezaSiguientes: enc, pie: Math.max(0, alto - cabeza - suma), minPrimero: 2, minUltimo: 2, pegar: undefined };
+    return { ...base, partes: alturas, cabeza, cabezaSiguientes: enc, pie: Math.max(0, alto - cabeza - suma), minPrimero: filas.length >= 4 ? 2 : 1, minUltimo: filas.length >= 4 ? 2 : 1, pegar: undefined };
   });
-  return { items, lineas };
+  return { items, lineas, anchos };
 }
 
 /**
@@ -112,11 +118,11 @@ export function useLibro(unidades: Unidad[], papel: Papel, listo: boolean): { me
         if (!raiz) return;
         const exacto = await esperarListo(raiz);
         if (!vigente) return;
-        const { items, lineas } = medirUnidades(raiz, unidades);
+        const { items, lineas, anchos } = medirUnidades(raiz, unidades);
         const medidas = PAPELES[papel];
         const alto = (medidas.cuerpoAlto + AIRE_MM) * PX_POR_MM - 1;
         const r = paginar(items, alto, PRIMERA_HOJA_DE_CUERPO);
-        setResultado({ paginas: r.paginas, paginaDe: r.paginaDe, lineas, exacto });
+        setResultado({ paginas: r.paginas, paginaDe: r.paginaDe, lineas, anchos, exacto });
         setMidiendo(false);
       })();
     }, 80);
@@ -176,7 +182,7 @@ export function Libro({ ctx, diseno, fotoUrl, entrada, unidades, resultado }: Pr
         <HojaContenido key={n} ctx={ctx} titulo={tituloDeHoja(trozos, porClave, entrada)} folio={PRIMERA_HOJA_DE_CUERPO + n}>
           {trozos.map((t) => {
             const u = porClave.get(t.clave);
-            return u ? <Fragment key={`${t.clave}:${t.desde}`}>{u.dibujar(u.partible ? t : null, resultado?.lineas.get(t.clave) ?? 0, false)}</Fragment> : null;
+            return u ? <Fragment key={`${t.clave}:${t.desde}`}>{u.dibujar(u.partible ? t : null, resultado?.lineas.get(t.clave) ?? 0, false, resultado?.anchos.get(t.clave))}</Fragment> : null;
           })}
         </HojaContenido>
       ))}

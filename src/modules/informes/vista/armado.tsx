@@ -24,6 +24,7 @@ import { DIMS } from "../plantillas";
 import type { ElementoDrive } from "../types";
 import { EncabezadoSeccion } from "./Hoja";
 import { ETIQUETA_ESTADO_META, contarEstados } from "./estados";
+import { agruparPorSede } from "./sede-filas";
 import type { EstadoMeta } from "./estados";
 import type { EntradaLibro, FilaAccion, FilaIndicador, SeccionLibro } from "./entrada";
 
@@ -38,7 +39,7 @@ export interface Unidad {
   /** Se puede partir: por líneas (párrafo) o por filas (tabla). */
   partible?: "p" | "t";
   /** Dibuja la unidad entera (t = null) o un trozo. `linea` es el alto medido de una línea de párrafo; `medida` es la copia fuera de pantalla (las gráficas no se dibujan, solo reservan su alto). */
-  dibujar(t: Trozo | null, linea: number, medida: boolean): ReactNode;
+  dibujar(t: Trozo | null, linea: number, medida: boolean, anchos?: readonly number[]): ReactNode;
 }
 
 /* ---------- Lo que se lee de UDrive -------------------------------------------------------------------- */
@@ -129,23 +130,58 @@ interface ColT {
 interface FilaT {
   celdas: ReactNode[];
   total?: boolean;
+  /** La nota de la unidad sobre este dato: va justo debajo, a todo el ancho. */
+  detalle?: ReactNode;
+  /** Un indicador por sede: su nombre arriba y estas filas debajo, sin partirse entre hojas. */
+  grupo?: { titulo: ReactNode; filas: FilaT[] };
 }
 interface TablaDef {
   titulo?: string;
   columnas: ColT[];
   filas: FilaT[];
   nota?: string;
+  clase?: string;
+  /** Título que encabeza los trozos que siguen en otra hoja. */
+  continua?: string;
+  /** Las fuentes de los datos propios, una sola vez al final. */
+  fuente?: string;
 }
 
-function TablaVi({ def, t }: { def: TablaDef; t: Trozo | null }) {
+function TablaVi({ def, t, anchos }: { def: TablaDef; t: Trozo | null; anchos?: readonly number[] }) {
   const desde = t?.desde ?? 0;
   const hasta = t?.hasta ?? def.filas.length;
   const primero = t?.primero ?? true;
   const ultimo = t?.ultimo ?? true;
+  // Un trozo usa los anchos con que se midió la tabla entera: si no, las filas cambian de alto y la hoja queda casi vacía.
+  const fijos = t && !(primero && ultimo) && anchos?.length === def.columnas.length ? anchos : null;
+  const celdas = (f: FilaT) =>
+    f.celdas.map((c, k) => (
+      <td key={k} data-num={def.columnas[k]?.num ? "true" : undefined}>
+        {c}
+      </td>
+    ));
+  const renglones = (f: FilaT, clave: string, clase?: string) => [
+    <tr key={clave} className={clase} data-total={f.total ? "true" : undefined} data-con-nota={f.detalle ? "true" : undefined}>
+      {celdas(f)}
+    </tr>,
+    f.detalle ? (
+      <tr key={`${clave}n`} className="vi-det">
+        <td colSpan={def.columnas.length}>{f.detalle}</td>
+      </tr>
+    ) : null,
+  ];
   return (
     <div className="vi-fig">
       {primero && def.titulo ? <p className="vi-cap">{def.titulo}</p> : null}
-      <table className="vi-t">
+      {!primero && def.continua ? <p className="vi-cap">{def.continua}</p> : null}
+      <table className={def.clase ? `vi-t ${def.clase}` : "vi-t"} data-continua={def.continua ? "true" : undefined} style={fijos ? { tableLayout: "fixed" } : undefined}>
+        {fijos ? (
+          <colgroup>
+            {fijos.map((w, i) => (
+              <col key={i} style={{ width: w }} />
+            ))}
+          </colgroup>
+        ) : null}
         <thead>
           <tr>
             {def.columnas.map((c, i) => (
@@ -155,18 +191,26 @@ function TablaVi({ def, t }: { def: TablaDef; t: Trozo | null }) {
             ))}
           </tr>
         </thead>
-        <tbody>
-          {def.filas.slice(desde, hasta).map((f, i) => (
-            <tr key={desde + i} data-total={f.total ? "true" : undefined}>
-              {f.celdas.map((c, k) => (
-                <td key={k} data-num={def.columnas[k]?.num ? "true" : undefined}>
-                  {c}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
+        {def.filas.slice(desde, hasta).map((f, i) => (
+          <tbody key={desde + i}>
+            {f.grupo ? (
+              <>
+                <tr className="vi-grupo">
+                  <td colSpan={def.columnas.length}>{f.grupo.titulo}</td>
+                </tr>
+                {f.grupo.filas.map((s, n) => renglones(s, `s${n}`, "vi-sede"))}
+              </>
+            ) : (
+              renglones(f, "f")
+            )}
+          </tbody>
+        ))}
       </table>
+      {ultimo && def.fuente ? (
+        <p className="vi-nota">
+          <b>Fuente (dato propio):</b> {def.fuente}
+        </p>
+      ) : null}
       {ultimo && def.nota ? (
         <p className="vi-nota">
           <b>Nota.</b> {def.nota}
@@ -176,15 +220,15 @@ function TablaVi({ def, t }: { def: TablaDef; t: Trozo | null }) {
   );
 }
 
-/** Una tabla de filas: se parte por filas a partir de 5, repitiendo el encabezado. */
+/** Una tabla de filas: se parte por filas, repitiendo el encabezado. Las corrientes, solo desde 5. */
 function unidadTabla(clave: string, seccion: number, def: TablaDef, extra: Partial<Unidad> = {}): Unidad {
   return {
     clave,
     seccion,
-    partible: def.filas.length >= 5 ? "t" : undefined,
-    dibujar: (t) => (
+    partible: def.filas.length >= (def.clase ? 2 : 5) ? "t" : undefined,
+    dibujar: (t, _l, _m, anchos) => (
       <div className="vi-u">
-        <TablaVi def={def} t={t} />
+        <TablaVi def={def} t={t} anchos={anchos} />
       </div>
     ),
     ...extra,
@@ -221,45 +265,6 @@ function unidadParrafo(clave: string, seccion: number, contenido: ReactNode): Un
 const unidadFija = (clave: string, seccion: number, nodo: ReactNode, extra: Partial<Unidad> = {}): Unidad => ({ clave, seccion, dibujar: () => nodo, ...extra });
 
 const parrafosDe = (t: string): string[] => t.split(/\n+/).map((x) => x.trim()).filter(Boolean);
-
-/** Barras de avance frente a la meta: la línea marca el 100 % (meta cumplida). Un solo color de serie. */
-function GraficaAvance({ filas, titulo }: { filas: FilaIndicador[]; titulo: string }) {
-  const conAvance = filas.filter((f) => f.avance !== null);
-  const tope = Math.max(1.25, ...conAvance.map((f) => Math.min(f.avance ?? 0, 2)));
-  const x0 = 62;
-  const x1 = 150;
-  const alto = 6.4;
-  const H = conAvance.length * alto + 9;
-  const X = (v: number) => x0 + ((x1 - x0) * Math.min(v, tope)) / tope;
-  return (
-    <figure className="vi-fig">
-      <p className="vi-cap">{titulo}</p>
-      <svg className="vi-svg" viewBox={`0 0 180 ${H}`} role="img" aria-label={`${titulo}: ${conAvance.map((f) => `${f.etiqueta} ${Math.round((f.avance ?? 0) * 100)} %`).join("; ")}`}>
-        {conAvance.map((f, i) => {
-          const y = 2 + i * alto;
-          const v = f.avance ?? 0;
-          const etiqueta = f.etiqueta.length > 34 ? `${f.etiqueta.slice(0, 33)}…` : f.etiqueta;
-          return (
-            <g key={f.clave}>
-              <text x={0} y={y + 3.9} fontSize="2.8" fill="#16243a" fontWeight="600">
-                {etiqueta}
-              </text>
-              <rect x={x0} y={y + 0.8} width={x1 - x0} height={3.6} fill="#eef3f9" />
-              <rect x={x0} y={y + 0.8} width={Math.max(0.4, X(v) - x0)} height={3.6} fill="#1f5fbf" />
-              <text x={x1 + 2} y={y + 3.9} fontSize="2.8" fill="#072b58" fontWeight="800">
-                {Math.round(v * 100)} %
-              </text>
-            </g>
-          );
-        })}
-        <line x1={X(1)} x2={X(1)} y1={0.5} y2={H - 6} stroke="#072b58" strokeWidth="0.35" strokeDasharray="1.2 0.8" />
-        <text x={X(1)} y={H - 2.2} fontSize="2.5" fill="#072b58" fontWeight="700" textAnchor="middle">
-          Meta (100 %)
-        </text>
-      </svg>
-    </figure>
-  );
-}
 
 /** Cumplimiento del plan por dimensión: barras apiladas al 100 % (completadas, en proceso, pendientes). */
 function GraficaCumplimiento({ filas, titulo }: { filas: { nombre: string; completadas: number; enProceso: number; pendientes: number }[]; titulo: string }) {
@@ -336,11 +341,10 @@ const COLUMNAS_ACCION_PLAN: ColT[] = [{ etiqueta: "Acción" }, { etiqueta: "Esta
 
 const COLUMNAS_INDICADOR: ColT[] = [
   { etiqueta: "Indicador" },
-  { etiqueta: "Valor", num: true, ancho: "19mm" },
-  { etiqueta: "Meta", num: true, ancho: "19mm" },
-  { etiqueta: "Anterior", num: true, ancho: "19mm" },
-  { etiqueta: "Cambio", num: true, ancho: "17mm" },
-  { etiqueta: "Estado", ancho: "27mm" },
+  { etiqueta: "Año anterior", num: true, ancho: "27mm" },
+  { etiqueta: "Meta", num: true, ancho: "27mm" },
+  { etiqueta: "Resultado y cambio", num: true, ancho: "29mm" },
+  { etiqueta: "Frente a la meta", ancho: "31mm" },
 ];
 
 /** «Respaldo de «Matrícula»: Anexo 2 (Acta), Anexo 5». */
@@ -361,19 +365,69 @@ const filaAccionT = (f: FilaAccion): FilaT => ({
   ],
 });
 
-const filaIndicadorT = (f: FilaIndicador): FilaT => ({
-  celdas: [
-    <>
-      {f.etiqueta}
-      {f.origen ? <small>{f.origen}</small> : null}
-    </>,
-    f.valor,
-    f.meta,
-    f.anterior,
-    f.variacion,
-    <Estado key="e" e={f.estado} />,
-  ],
-});
+/** La fila de un indicador: la nota de la unidad y sus anexos van con el dato, no aparte. */
+function filaIndicadorT(f: FilaIndicador, nombre: string = f.etiqueta, bajo: string = f.unidad ?? ""): FilaT {
+  const anexos = f.respaldo?.anexos ?? [];
+  const pct = f.avance !== null && f.estado && f.estado !== "cumplida" ? `${Math.round(f.avance * 100)} %` : "";
+  return {
+    celdas: [
+      <>
+        {nombre}
+        {bajo ? <small>{bajo}</small> : null}
+      </>,
+      f.anterior,
+      f.meta,
+      <>
+        <b>{f.valor}</b>
+        {f.variacion !== "—" && f.variacion !== "0" ? <small>{f.variacion}</small> : null}
+      </>,
+      <>
+        <Estado e={f.estado} />
+        {pct ? <small>{pct} de la meta</small> : null}
+      </>,
+    ],
+    detalle:
+      f.justificacion || anexos.length ? (
+        <>
+          {f.justificacion ? (
+            <p>
+              <b>Nota de la unidad:</b> {sinUrls(f.justificacion)}
+            </p>
+          ) : null}
+          {anexos.length ? <p className="vi-logro__ev">{textoRespaldo(f.etiqueta, anexos)}</p> : null}
+        </>
+      ) : undefined,
+  };
+}
+
+/** Las filas de una tabla de indicadores, con los que se reportan por sede agrupados. */
+function filasIndicador(filas: FilaIndicador[]): FilaT[] {
+  return agruparPorSede(filas).map((g) =>
+    g.nombre === null
+      ? filaIndicadorT(g.filas[0].fila)
+      : {
+          celdas: [],
+          grupo: {
+            titulo: (
+              <>
+                {g.nombre}
+                {g.filas[0].fila.unidad ? <small>{g.filas[0].fila.unidad}</small> : null}
+              </>
+            ),
+            filas: g.filas.map((x) => filaIndicadorT(x.fila, x.sede, "")),
+          },
+        },
+  );
+}
+
+const fuentesDe = (filas: FilaIndicador[]): string | undefined => [...new Set(filas.map((f) => sinUrls(f.origen.replace(/^Dato propio( · )?/, ""))).filter(Boolean))].join("; ") || undefined;
+
+const tablaIndicadores = (filas: FilaIndicador[], extra: Partial<TablaDef> = {}): TablaDef => ({ columnas: COLUMNAS_INDICADOR, filas: filasIndicador(filas), clase: "vi-t-ind", fuente: fuentesDe(filas), ...extra });
+
+const cumplen = (filas: FilaIndicador[]) => {
+  const c = contarEstados(filas.map((f) => f.estado));
+  return `${c.superada + c.cumplida} de ${filas.length} cumplen`;
+};
 
 const Leyenda = () => (
   <p className="vi-leyenda">
@@ -437,7 +491,8 @@ function unidadesDrive(s: SeccionLibro, i: number, r: RecursosDrive, elementos: 
 
 /* ---------- Las unidades de una sección ---------------------------------------------------------------------- */
 
-function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[] {
+/** `detalladas`: las cifras que ya salen con todo su detalle en Resultados, para no imprimirlas dos veces. */
+function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive, detalladas: ReadonlySet<string> = new Set()): Unidad[] {
   const u: Unidad[] = [];
   const k = (x: string) => `${s.clave}:${x}`;
   u.push({
@@ -543,34 +598,20 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
             <div className="vi-u">
               <div className="vi-sub-h">
                 <h3>{d.titulo}</h3>
-                <span>{d.funcion}</span>
+                <span>{d.filas.length ? cumplen(d.filas) : d.funcion}</span>
               </div>
             </div>,
             { pegar: true },
           ),
         );
-        if (d.filas.length) u.push(unidadTabla(k(`d${n}:t`), i, { columnas: COLUMNAS_INDICADOR, filas: d.filas.map(filaIndicadorT) }));
+        if (d.filas.length) u.push(unidadTabla(k(`d${n}:t`), i, tablaIndicadores(d.filas, { continua: `${d.titulo} (continúa)` })));
         if (d.acciones?.length) u.push(unidadTabla(k(`d${n}:a`), i, { titulo: "Acciones", columnas: COLUMNAS_ACCION, filas: d.acciones.map(filaAccionT) }));
-        if (d.filas.filter((f) => f.avance !== null).length >= 2) {
-          u.push(unidadFija(k(`d${n}:g`), i, <div className="vi-u"><GraficaAvance filas={d.filas} titulo="Avance frente a la meta (porcentaje de la meta alcanzado)" /></div>));
-        }
-        const just = d.filas.filter((f) => f.justificacion);
-        just.forEach((f, m) =>
-          u.push(
-            unidadParrafo(
-              k(`d${n}:j${m}`),
-              i,
-              <>
-                <b>{f.etiqueta}.</b> {f.justificacion}
-              </>,
-            ),
-          ),
-        );
         // El respaldo de cada cifra y de cada acción: sus anexos y, debajo, sus tablas y gráficas de UDrive.
         [...d.filas.map((f) => ({ nombre: f.etiqueta, respaldo: f.respaldo })), ...(d.acciones ?? []).map((a) => ({ nombre: a.nombre, respaldo: a.respaldo }))].forEach((x, m) => {
           if (!x.respaldo) return;
           const kr = `d${n}:r${m}`;
-          if (x.respaldo.anexos.length) u.push(unidadFija(k(`${kr}:e`), i, <div className="vi-u"><p className="vi-logro__ev">{textoRespaldo(x.nombre, x.respaldo.anexos)}</p></div>));
+          // Los anexos de una cifra ya van en su fila; los de una acción, aquí.
+          if (m >= d.filas.length && x.respaldo.anexos.length) u.push(unidadFija(k(`${kr}:e`), i, <div className="vi-u"><p className="vi-logro__ev">{textoRespaldo(x.nombre, x.respaldo.anexos)}</p></div>));
           u.push(...unidadesDrive(s, i, r, x.respaldo.drive, k(`${kr}:drive`)));
         });
       });
@@ -595,8 +636,7 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
       }
       if (s.otros.length) {
         u.push(unidadFija(k("o:h"), i, <div className="vi-u"><div className="vi-sub-h"><h3>Otros datos de la unidad</h3></div></div>, { pegar: true }));
-        u.push(unidadTabla(k("o:t"), i, { columnas: COLUMNAS_INDICADOR, filas: s.otros.map(filaIndicadorT) }));
-        s.otros.filter((f) => f.justificacion).forEach((f, m) => u.push(unidadParrafo(k(`o:j${m}`), i, <><b>{f.etiqueta}.</b> {f.justificacion}</>)));
+        u.push(unidadTabla(k("o:t"), i, tablaIndicadores(s.otros, { continua: "Otros datos de la unidad (continúa)" })));
       }
       const hayFilas = s.dimensiones.some((d) => d.filas.length || d.acciones?.length) || s.otros.length;
       if (s.dimensiones.some((d) => d.filas.length) || s.otros.length) u.push(unidadFija(k("ley"), i, <div className="vi-u"><Leyenda /></div>));
@@ -721,7 +761,10 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
           }),
         );
         u.push(unidadFija(k("ley"), i, <div className="vi-u"><Leyenda /></div>));
-        u.push(unidadTabla(k("todas"), i, { titulo: "Indicadores del informe", columnas: COLUMNAS_INDICADOR, filas: s.matriz.map(filaIndicadorT) }));
+        const rezagadas = s.matriz.filter((f) => f.estado === "rezagada" && detalladas.has(f.clave));
+        if (rezagadas.length) u.push(unidadTabla(k("rezagadas"), i, tablaIndicadores(rezagadas, { titulo: `Indicadores rezagados (${rezagadas.length})`, continua: "Indicadores rezagados (continúa)", fuente: undefined })));
+        const resto = s.matriz.filter((f) => !detalladas.has(f.clave));
+        if (resto.length) u.push(unidadTabla(k("todas"), i, tablaIndicadores(resto, { titulo: resto.length === s.matriz.length ? "Indicadores del informe" : "Otros indicadores del informe", continua: "Indicadores del informe (continúa)" })));
       } else if (!s.texto && !sin?.plan && !sin?.metas) sinContenido("Todavía no hay cifras incluidas en el informe.");
       if (s.texto) texto("t", s.texto, "Lectura de la unidad");
       break;
@@ -828,5 +871,6 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive): Unidad[]
 const DIMS_TITULOS = Object.values(DIMS);
 
 export function unidadesDelLibro(e: EntradaLibro, r: RecursosDrive): Unidad[] {
-  return e.secciones.flatMap((s, i) => unidadesSeccion(s, i, r));
+  const detalladas = new Set(e.secciones.filter((s) => s.tipo === "dim").flatMap((s) => [...s.dimensiones.flatMap((d) => d.filas), ...s.otros].map((f) => f.clave)));
+  return e.secciones.flatMap((s, i) => unidadesSeccion(s, i, r, detalladas));
 }

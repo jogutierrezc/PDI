@@ -222,7 +222,7 @@ const DRAFTS: Draft[] = [
         "**El estudiante manda:** puede rechazar sin dar explicaciones, cambiar lo que comparte y quitar el permiso cuando quiera. El permiso termina con el semestre.",
         "**Si no responde en 7 días,** no se comparte nada.",
       ),
-      p("Del acudiente guardamos su nombre, su correo y el parentesco que declara. De cada permiso, qué se compartió y las fechas en que se pidió, se respondió y se consultó. El resumen no se guarda: se calcula cada vez."),
+      p("Para crear su cuenta, el acudiente entrega y guardamos sus nombres y apellidos, el tipo y número de su documento, su correo, su ciudad y barrio de residencia, la versión de los términos que aceptó y el parentesco que declara. Puede eliminar la cuenta desde la app. De cada permiso, qué se compartió y las fechas en que se pidió, se respondió y se consultó. El resumen no se guarda: se calcula cada vez."),
     ],
     link: { to: "/pilo-contigo/permiso", label: "Ver quién puede ver cómo voy" },
   },

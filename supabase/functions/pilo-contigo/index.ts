@@ -6,6 +6,11 @@
      { action: "entrar", email, rol, code }          → { ok, token }
      { action: "salir", token }                      → { ok }
 
+   La cuenta del acudiente (0315; cualquier correo):
+     { action: "perfil", token }                     → { ok, correo, perfil | null }
+     { action: "registrar", token, nombre, tipo_documento, documento, ciudad, barrio, acepta, version } → { ok }
+     { action: "borrar", token }                     → { ok }   (cuenta, solicitudes y sesiones)
+
    El acudiente (token de rol «acudiente»):
      { action: "pedir", token, nombre, parentesco, estudiante }  → { ok }
      { action: "mias", token }                       → { ok, solicitudes[] }
@@ -25,7 +30,7 @@
    ========================================================================== */
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.58.0";
-import { DIAS_PARA_RESPONDER, correoEstudiante, correoValido, esParentesco, esRol, finDeSemestre, limpiarNombre, ocultar, resumen, vigencia } from "./logica.ts";
+import { DIAS_PARA_RESPONDER, TERMINOS_VERSION, correoEstudiante, correoValido, esParentesco, esRol, finDeSemestre, limpiarNombre, ocultar, resumen, validarRegistro, vigencia } from "./logica.ts";
 import type { Fila, Nivel, Rol, Tendencia } from "./logica.ts";
 
 const cors = {
@@ -131,7 +136,6 @@ Deno.serve(async (request) => {
       const rol = body.rol;
       if (!esRol(rol) || !correoValido(email)) return fail("Escriba un correo completo.", "correo", 400);
       if (rol === "estudiante" && !correoEstudiante(email)) return fail("Use su correo @mail.udes.edu.co.", "correo", 400);
-      if (rol === "acudiente" && /@([a-z0-9-]+\.)*udes\.edu\.co$/.test(email)) return fail("Use su correo personal, no uno de la UDES.", "correo", 400);
       const purpose = `contigo_${rol}`;
       const emailHash = await hashOf(email);
 
@@ -177,6 +181,31 @@ Deno.serve(async (request) => {
       return json({ ok: true });
     }
 
+    if (action === "perfil" || action === "registrar" || action === "borrar") {
+      const yo = await sesion("acudiente");
+      if (!yo) return sinSesion();
+      if (action === "perfil") {
+        const r = await admin.from("pilo_contigo_acudientes").select("nombre, tipo_documento, documento, ciudad, barrio").eq("email", yo).maybeSingle();
+        if (r.error) return fail("No pude leer su cuenta.", "base", 500);
+        return json({ ok: true, correo: yo, perfil: r.data ?? null });
+      }
+      if (await limited("r", 10)) return tooFast();
+      if (action === "registrar") {
+        const v = validarRegistro(body);
+        if (!v.ok) return fail(v.error, v.campo, 400);
+        const ahora = new Date().toISOString();
+        const g = await admin.from("pilo_contigo_acudientes").upsert({ email: yo, ...v.datos, terminos_version: TERMINOS_VERSION, aceptado_en: ahora, actualizado_en: ahora }, { onConflict: "email" });
+        return g.error ? fail("No pude crear su cuenta. Intente de nuevo.", "base", 500) : json({ ok: true });
+      }
+      // Borrar: primero lo que depende de la cuenta; las sesiones al final, para poder reintentar.
+      for (const [tabla, columna] of [["pilo_contigo_vinculos", "acudiente_email"], ["pilo_contigo_acudientes", "email"]]) {
+        const d = await admin.from(tabla).delete().eq(columna, yo);
+        if (d.error) return fail("No pude eliminar su cuenta. Intente de nuevo.", "base", 500);
+      }
+      await admin.from("pilo_contigo_sesiones").delete().eq("email", yo).eq("rol", "acudiente");
+      return json({ ok: true });
+    }
+
     if (action === "pedir") {
       const yo = await sesion("acudiente");
       if (!yo) return sinSesion();
@@ -186,6 +215,7 @@ Deno.serve(async (request) => {
       if (nombre.split(" ").length < 2) return fail("Escriba su nombre y apellido.", "nombre", 400);
       if (!esParentesco(body.parentesco)) return fail("Diga quién es usted para el estudiante.", "datos", 400);
       if (!correoEstudiante(estudiante)) return fail("El correo del estudiante termina en @mail.udes.edu.co.", "correo", 400);
+      if (estudiante === yo) return fail("Escriba el correo de su hijo o hija, no el suyo.", "correo", 400);
 
       const previas = await admin.from("pilo_contigo_vinculos").select("*").eq("acudiente_email", yo);
       if (previas.error) return fail("No pude revisar sus solicitudes.", "base", 500);

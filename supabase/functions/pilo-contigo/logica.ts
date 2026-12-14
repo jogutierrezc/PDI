@@ -47,6 +47,41 @@ export const limpiarNombre = (v: unknown) =>
     .trim()
     .slice(0, 60);
 
+export const TERMINOS_VERSION = "1";
+export type TipoDocumento = "CC" | "CE" | "PPT" | "PA";
+export interface DatosAcudiente {
+  nombre: string;
+  tipo_documento: TipoDocumento;
+  documento: string;
+  ciudad: string;
+  barrio: string;
+}
+
+/** Ciudad y barrio: texto corto, sin enlaces ni marcas. */
+const lugar = (v: unknown) =>
+  (typeof v === "string" ? v : "")
+    .replace(/[^\p{L}\p{N}\s.,#'’-]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+
+/** El registro del acudiente. `campo` dice qué corregir. */
+export function validarRegistro(b: Record<string, unknown>): { ok: true; datos: DatosAcudiente } | { ok: false; campo: string; error: string } {
+  const mal = (campo: string, error: string) => ({ ok: false as const, campo, error });
+  const nombre = limpiarNombre(b.nombre);
+  if (nombre.split(" ").length < 2) return mal("nombre", "Escriba sus nombres y apellidos.");
+  const tipo = b.tipo_documento;
+  if (tipo !== "CC" && tipo !== "CE" && tipo !== "PPT" && tipo !== "PA") return mal("tipo_documento", "Elija el tipo de documento.");
+  const documento = (typeof b.documento === "string" ? b.documento : "").replace(/[\s.]/g, "").toUpperCase();
+  if (!(tipo === "CC" ? /^[0-9]{5,12}$/ : /^[A-Z0-9-]{4,20}$/).test(documento)) return mal("documento", "Revise el número de documento.");
+  const ciudad = lugar(b.ciudad);
+  if (ciudad.length < 2) return mal("ciudad", "Escriba su ciudad de residencia.");
+  const barrio = lugar(b.barrio);
+  if (barrio.length < 2) return mal("barrio", "Escriba su barrio.");
+  if (b.acepta !== true || b.version !== TERMINOS_VERSION) return mal("acepta", "Para continuar, acepte los términos de Pilo contigo.");
+  return { ok: true, datos: { nombre, tipo_documento: tipo, documento, ciudad, barrio } };
+}
+
 export interface Resumen {
   nivel: Nivel;
   titulo: string;

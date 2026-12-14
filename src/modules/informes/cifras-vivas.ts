@@ -147,11 +147,14 @@ export function aNumero(v: unknown): number | null {
   return null;
 }
 
-/** «2.840» → 2840; «7,8» → 7.8; «7.8» → 7.8 (un punto con uno o dos decimales es decimal). */
+/** «2.840» → 2840; «7,8» → 7.8; «7.8» y «0.915» → decimales. */
 export const numeroDe = (s: string): number | null => {
   const t = s.trim();
   if (!t) return null;
-  const x = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : /^-?\d+\.\d{1,2}$/.test(t) ? t : t.replace(/\./g, "");
+  // Sin coma, los puntos son de miles solo si agrupan de tres en tres («2.840»); uno suelto es decimal,
+  // aunque traiga muchas cifras (Excel entrega «3284822993.8999996»).
+  const miles = /^\D*[1-9]\d{0,2}(\.\d{3})+\D*$/.test(t);
+  const x = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : miles || t.split(".").length > 2 ? t.replace(/\./g, "") : t;
   const n = Number(x);
   return Number.isFinite(n) ? n : null;
 };

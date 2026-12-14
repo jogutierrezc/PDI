@@ -337,7 +337,7 @@
   border-bottom: 0.2mm solid var(--vi-rule, #d6dee8);
   font-weight: 500;
   vertical-align: top;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .vi-t td[data-num] {
   text-align: right;
@@ -512,6 +512,55 @@
 .vi-t td small {
   text-align: justify;
   text-justify: inter-word;
+}
+
+/* Tabla de indicadores: nombres y cifras completos, sin justificar. */
+.vi-t-ind th,
+.vi-t-ind td {
+  padding-inline: 1mm;
+}
+.vi-t-ind th:first-child,
+.vi-t-ind td:first-child {
+  padding-left: 1.6mm;
+}
+.vi-t-ind td:not([data-num]),
+.vi-t-ind td small {
+  text-align: left;
+}
+.vi-t-ind td[data-num] small {
+  text-align: right;
+}
+.vi-t-ind td[data-num] b {
+  color: var(--vi-navy, #072b58);
+  font-weight: 800;
+  font-size: 3mm;
+}
+.vi-t-ind tr.vi-grupo td {
+  border-bottom: 0;
+  padding-bottom: 0.4mm;
+  font-weight: 700;
+}
+.vi-t-ind tr.vi-grupo small {
+  display: inline;
+  margin-left: 1.6mm;
+}
+.vi-t-ind tr.vi-sede td:first-child {
+  padding-left: 5mm;
+  font-weight: 500;
+}
+/* La nota va pegada a su dato: sin filete entre los dos. */
+.vi-t tr[data-con-nota] td {
+  border-bottom: 0;
+}
+.vi-t tr.vi-det td {
+  padding-top: 0;
+  font-weight: 500;
+  font-size: 2.6mm;
+  color: var(--vi-ink-2, #4a5a70);
+  text-align: left;
+}
+.vi-t tr.vi-det b {
+  color: var(--vi-navy, #072b58);
 }
 
 /* Contenido */

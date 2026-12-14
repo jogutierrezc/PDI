@@ -36,6 +36,8 @@ export interface FilaIndicador {
   estado: EstadoMeta | null;
   /** Fracción de la meta alcanzada, para las barras. */
   avance: number | null;
+  /** La unidad escrita en palabras («eventos»): va bajo el nombre y no se repite en cada cifra. */
+  unidad?: string;
   /** «Dato propio · fuente X» cuando lo escribió la unidad. */
   origen: string;
   dim: string;
@@ -197,12 +199,15 @@ function filaManual(c: CifraVista, ind: IndicadorManual, anexos: AnexoRow[] = []
 }
 
 function filaIndicador(c: CifraVista): FilaIndicador {
+  const palabra = /^(|\$|%.*|pp.*)$/i.test(c.unidad.trim()) ? "" : c.unidad.trim();
+  const u = palabra ? "" : c.unidad;
   return {
+    unidad: /^(n[uú]mero|unidad)$/i.test(palabra) ? "" : palabra.replace(/^n[uú]mero de /i, ""),
     clave: c.clave,
     etiqueta: c.etiqueta,
-    valor: formatoCifra(c.valor, c.unidad),
-    meta: c.meta === null ? "—" : formatoCifra(c.meta, c.unidad),
-    anterior: c.anterior === null ? "—" : formatoCifra(c.anterior, c.unidad),
+    valor: formatoCifra(c.valor, u),
+    meta: c.meta === null ? "—" : formatoCifra(c.meta, u),
+    anterior: c.anterior === null ? "—" : formatoCifra(c.anterior, u),
     variacion: variacion(c.valor, c.anterior, c.unidad) ?? "—",
     estado: estadoMeta(c.valor, c.meta, c.mayorMejor),
     avance: avanceFrenteAMeta(c.valor, c.meta, c.mayorMejor),

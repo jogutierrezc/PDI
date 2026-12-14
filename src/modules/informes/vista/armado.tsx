@@ -25,6 +25,7 @@ import type { ElementoDrive } from "../types";
 import { EncabezadoSeccion } from "./Hoja";
 import { ETIQUETA_ESTADO_META, contarEstados } from "./estados";
 import { agruparPorSede } from "./sede-filas";
+import { numeroDe } from "../cifras-vivas";
 import type { EstadoMeta } from "./estados";
 import type { EntradaLibro, FilaAccion, FilaIndicador, SeccionLibro } from "./entrada";
 
@@ -491,6 +492,98 @@ function unidadesDrive(s: SeccionLibro, i: number, r: RecursosDrive, elementos: 
 
 /* ---------- Las unidades de una sección ---------------------------------------------------------------------- */
 
+/* Las tablas que pasa el consolidador a la síntesis rectoral se reconocen por su encabezado. */
+const CUMPLIMIENTO = "Oficina|Cifras con meta|Cumplen|Cerca de la meta|Por fortalecer";
+const LISTAS = new Set(["Oficina|Logro", "Oficina|Reto|Oportunidad"]);
+
+/** El cumplimiento va al frente; lo que falta se cuenta una sola vez, al final. */
+function unidadesCumplimiento(clave: string, seccion: number, titulo: string, filas: string[][]): Unidad[] {
+  const leer = ([nombre, ...v]: string[]) => {
+    const [con = 0, cumplen = 0, cerca = 0, faltan = 0] = v.map((x) => numeroDe(x) ?? 0);
+    return { nombre, con, cumplen, cerca, faltan, pct: con ? Math.floor((cumplen / con) * 100) : 0 };
+  };
+  const todas = filas.map(leer);
+  const oficinas = todas.filter((x) => x.nombre !== "Total").sort((a, b) => b.pct - a.pct);
+  const suma = (k: "con" | "cumplen" | "cerca" | "faltan") => oficinas.reduce((t, x) => t + x[k], 0);
+  const total = todas.find((x) => x.nombre === "Total") ?? leer(["Total", ...(["con", "cumplen", "cerca", "faltan"] as const).map((k) => String(suma(k)))]);
+  const n = (x: number) => x.toLocaleString("es-CO");
+  const u: Unidad[] = [
+    unidadFija(
+      `${clave}:h`,
+      seccion,
+      <div className="vi-u">
+        <div className="vi-logrado">
+          <b>{total.pct} %</b>
+          <p>
+            <strong>de las metas cumplidas</strong>
+            {n(total.cumplen)} de {n(total.con)} cifras con meta alcanzaron o superaron lo propuesto.
+          </p>
+        </div>
+      </div>,
+      { pegar: true },
+    ),
+    unidadTabla(`${clave}:t`, seccion, {
+      titulo: titulo.trim() || undefined,
+      clase: "vi-t-sint",
+      columnas: [{ etiqueta: "Oficina", ancho: "62mm" }, { etiqueta: "Avance" }, { etiqueta: "Cumplimiento", num: true, ancho: "32mm" }],
+      filas: oficinas.map((x) => ({
+        celdas: [
+          x.nombre,
+          <div key="b" className="vi-barra" role="img" aria-label={`${x.pct} % cumplidas`}>
+            <span className="si" style={{ width: `${(x.cumplen / (x.con || 1)) * 100}%` }} />
+            <span className="cerca" style={{ width: `${(x.cerca / (x.con || 1)) * 100}%` }} />
+          </div>,
+          <>
+            <b>{x.pct} %</b>
+            <small>
+              {n(x.cumplen)} de {n(x.con)}
+            </small>
+          </>,
+        ],
+      })),
+    }),
+  ];
+  if (total.cerca + total.faltan > 0)
+    u.push(
+      unidadFija(
+        `${clave}:p`,
+        seccion,
+        <div className="vi-u">
+          <p className="vi-avanza">
+            <b>En avance hacia 2027.</b>
+            {total.cerca > 0 ? ` ${n(total.cerca)} ${total.cerca === 1 ? "cifra está" : "cifras están"} cerca de su meta (70 % o más).` : ""}
+            {total.faltan > 0 ? ` ${n(total.faltan)} ${total.faltan === 1 ? "es una oportunidad" : "son oportunidades"} por fortalecer.` : ""}
+          </p>
+        </div>,
+      ),
+    );
+  return u;
+}
+
+/** Logros y retos: la oficina se nombra una vez, con lo suyo al lado. */
+function listaPorOficina(titulo: string, encabezados: string[], filas: string[][]): TablaDef {
+  const grupos = new Map<string, string[][]>();
+  for (const [oficina, ...resto] of filas) grupos.set(oficina, [...(grupos.get(oficina) ?? []), resto]);
+  return {
+    titulo: titulo.trim() || undefined,
+    clase: "vi-t-sint",
+    columnas: [{ etiqueta: "Oficina", ancho: "48mm" }, { etiqueta: encabezados.slice(1).join(" y ").replace("y Oportunidad", "y oportunidad") }],
+    filas: [...grupos].map(([oficina, items]) => ({
+      celdas: [
+        oficina,
+        <ul key="l" className="vi-lista">
+          {items.map(([texto, oportunidad], i) => (
+            <li key={i}>
+              {texto}
+              {oportunidad ? <small>Oportunidad: {oportunidad}</small> : null}
+            </li>
+          ))}
+        </ul>,
+      ],
+    })),
+  };
+}
+
 /** `detalladas`: las cifras que ya salen con todo su detalle en Resultados, para no imprimirlas dos veces. */
 function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive, detalladas: ReadonlySet<string> = new Set()): Unidad[] {
   const u: Unidad[] = [];
@@ -521,6 +614,8 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive, detallada
     s.bloques.forEach((b, n) => {
       if (b.tipo === "texto") texto(`b${n}`, b.texto);
       else if (b.tipo === "drive") u.push(...unidadesDrive(s, i, r, b.drive, k(`b${n}:drive`)));
+      else if (b.encabezados.join("|") === CUMPLIMIENTO) u.push(...unidadesCumplimiento(k(`b${n}`), i, b.titulo, b.filas));
+      else if (LISTAS.has(b.encabezados.join("|"))) u.push(unidadTabla(k(`b${n}:tabla`), i, listaPorOficina(b.titulo, b.encabezados, tablaPublica(b.encabezados, b.filas).filas)));
       else
         u.push(
           unidadTabla(k(`b${n}:tabla`), i, {

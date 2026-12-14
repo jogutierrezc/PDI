@@ -24,10 +24,16 @@ describe("síntesis y anexos del informe rectoral", () => {
   });
   it("las tablas salen de lo que escribió cada oficina", () => {
     const [resultados, logros, retos] = tablasDeSintesis(fichas) as { titulo: string; filas: string[][] }[];
-    expect(resultados.filas).toEqual([["Investigación", "2", "1", "1"], ["Total", "2", "1", "1"]]);
+    expect(resultados.filas).toEqual([["Investigación", "2", "1", "0", "1"], ["Total", "2", "1", "0", "1"]]);
     expect(logros.filas).toEqual([["Investigación", "F3"]]);
-    expect(retos.filas).toEqual([["Extensión", "F4"]]);
+    expect(retos.filas).toEqual([["Extensión", "F4", ""]]);
     expect(tablaDeAnexos(fichas)).toHaveLength(1);
+  });
+  it("van dos logros y dos retos por oficina, con su oportunidad", () => {
+    const muchas = [1, 2, 3].flatMap((i) => [ficha(`L${i}`, { tipo: "logro" }), ficha(`R${i}`, { tipo: "reto", texto: `Reto: r${i} · Aprendizaje: a · Oportunidad: o${i} · Propuesta: p` })]);
+    const [logros, retos] = tablasDeSintesis(muchas) as { filas: string[][] }[];
+    expect(logros.filas).toHaveLength(2);
+    expect(retos.filas).toEqual([["Investigación", "r1", "o1"], ["Investigación", "r2", "o2"]]);
   });
   it("volver a pasar las tablas no las duplica ni borra las propias", () => {
     const propia = { id: "m", tipo: "tabla" as const, titulo: "Mía", nota: "", origen: "", cargada: "", encabezados: ["a"], filas: [["1"]] };

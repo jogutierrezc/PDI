@@ -7,12 +7,23 @@
    ========================================================================== */
 
 import type { BloqueLibre, ContenidoSeccion } from "../types";
+import { estadoMeta } from "../vista/estados";
 import type { Ficha, TipoFicha } from "./fichas";
 
-export const GUIA_SINTESIS = "Síntesis por función sustantiva desde logros, acciones, cifras y retos de las oficinas, y proyecciones 2027. Puede retomar fichas de otras secciones.";
+export const GUIA_SINTESIS = "Síntesis ejecutiva breve por función sustantiva y proyecciones 2027, desde logros, acciones, cifras y retos. Puede retomar fichas de otras secciones.";
 
 export const INSTRUCCION_SINTESIS =
-  "Es la síntesis del informe. Recorre Investigación, Extensión, Enseñanza y Gestión administrativa y financiera: qué se logró, con qué acciones y cifras, y qué reto queda. Cierra con las proyecciones 2027, apoyadas solo en los retos, acciones y metas que reportaron las oficinas. No repitas listas de indicadores.";
+  "Síntesis ejecutiva: máximo tres párrafos cortos. Di lo esencial de Investigación, Extensión, Enseñanza y Gestión administrativa y financiera, y cierra con las proyecciones 2027, apoyadas solo en retos, acciones y metas reportados. No listes indicadores, logros ni retos uno por uno: van en gráficas y tablas.";
+
+/** Lo que cada oficina pone en la síntesis: los primeros que escribió; desmarcando en el índice entran los siguientes. */
+export const POR_OFICINA = 2;
+
+/** «Reto: … · Aprendizaje: … · Oportunidad: …» → el reto y la oportunidad; lo que venga de otra forma, entero. */
+function retoYOportunidad(texto: string): [string, string] {
+  const campo = (nombre: string) => texto.match(new RegExp(`(?:^| · )${nombre}: (.*?)(?= · [^·:]+: |$)`))?.[1] ?? "";
+  const reto = campo("Reto");
+  return reto ? [reto, campo("Oportunidad")] : [texto, ""];
+}
 
 const DE_SINTESIS = new Set<TipoFicha>(["logro", "accion", "cifra", "reto"]);
 export const paraSintesis = (fichas: Ficha[]): Ficha[] => fichas.filter((f) => DE_SINTESIS.has(f.tipo) || f.seccion === "Balance");
@@ -27,18 +38,18 @@ const tabla = (titulo: string, encabezados: string[], filas: string[][]): Bloque
 
 export function tablasDeSintesis(fichas: Ficha[]): BloqueLibre[] {
   const cuentas = porOficina(fichas).flatMap(([oficina, suyas]) => {
-    const con = suyas.flatMap((f) => (f.cifra && f.cifra.actual !== null && f.cifra.meta !== null ? [f.cifra] : []));
-    const si = con.filter((c) => (c.mayorMejor ? c.actual! >= c.meta! : c.actual! <= c.meta!)).length;
-    return con.length ? [{ oficina, con: con.length, si }] : [];
+    const e = suyas.flatMap((f) => (f.cifra ? (estadoMeta(f.cifra.actual, f.cifra.meta, f.cifra.mayorMejor) ?? []) : []));
+    const cumplen = e.filter((x) => x === "cumplida" || x === "superada").length;
+    const cerca = e.filter((x) => x === "parcial").length;
+    return e.length ? [{ oficina, v: [e.length, cumplen, cerca, e.length - cumplen - cerca] }] : [];
   });
-  const n = (v: number) => v.toLocaleString("es-CO");
-  const fila = (nombre: string, con: number, si: number) => [nombre, n(con), n(si), n(con - si)];
-  const total = cuentas.reduce((s, c) => ({ con: s.con + c.con, si: s.si + c.si }), { con: 0, si: 0 });
-  const de = (t: TipoFicha) => porOficina(fichas.filter((f) => f.tipo === t)).flatMap(([oficina, suyas]) => suyas.map((f) => [oficina, f.texto]));
+  const fila = (nombre: string, v: number[]) => [nombre, ...v.map((x) => x.toLocaleString("es-CO"))];
+  const total = [0, 1, 2, 3].map((k) => cuentas.reduce((s, c) => s + c.v[k], 0));
+  const de = (t: TipoFicha) => porOficina(fichas.filter((f) => f.tipo === t)).flatMap(([oficina, suyas]) => suyas.slice(0, POR_OFICINA).map((f) => ({ oficina, texto: f.texto })));
   return [
-    ...tabla("Resultados por oficina frente a la meta", ["Oficina", "Cifras con meta", "Cumplen", "No cumplen"], cuentas.length ? [...cuentas.map((c) => fila(c.oficina, c.con, c.si)), fila("Total", total.con, total.si)] : []),
-    ...tabla("Logros por oficina", ["Oficina", "Logro"], de("logro")),
-    ...tabla("Retos y oportunidades para 2027", ["Oficina", "Reto u oportunidad"], de("reto")),
+    ...tabla("Resultados por oficina frente a la meta", ["Oficina", "Cifras con meta", "Cumplen", "Cerca de la meta", "Por fortalecer"], cuentas.length ? [...cuentas.map((c) => fila(c.oficina, c.v)), fila("Total", total)] : []),
+    ...tabla("Logros por oficina", ["Oficina", "Logro"], de("logro").map((x) => [x.oficina, x.texto])),
+    ...tabla("Retos y oportunidades para 2027", ["Oficina", "Reto", "Oportunidad"], de("reto").map((x) => [x.oficina, ...retoYOportunidad(x.texto)])),
   ];
 }
 

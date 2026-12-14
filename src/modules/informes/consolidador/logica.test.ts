@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { leerPedido } from "../../../../supabase/functions/pilo-consolidador/pedido";
 import { cifrasSinFicha, indexar, leerCifra, porcentajeEscrito, revisarConCodigo, sePuedeUsar } from "./fichas";
-import { datosParaPilo, enDuda, fusionar, seccionesDePilo, type Fuente, type Paquete } from "./logica";
+import { enTrozos, datosParaPilo, enDuda, fusionar, seccionesDePilo, type Fuente, type Paquete } from "./logica";
 
 const indicador = (nombre: string, actual: number | null, extra = {}) => ({ id: nombre, criterio: "inv", nombre, unidad: "", mayorMejor: true, actual, anterior: null, meta: null, fuente: "", nota: "", ...extra });
 
@@ -47,14 +47,19 @@ describe("indexar", () => {
 });
 
 describe("qué informe se puede usar", () => {
-  it("un borrador entra solo con más del 80 % escrito; enviado o aprobado, siempre", () => {
-    // s1, s4, s5, s6 y s7 (evidencias) de 8 secciones: no alcanza.
+  it("entra todo informe con algo escrito, también por enviar; el vacío no", () => {
+    // s1, s4, s5, s6 y s7 (evidencias) de 8 secciones.
     expect(porcentajeEscrito(investigacion)).toBe(63);
-    expect(sePuedeUsar(investigacion)).toBe(false);
-    const casi = { ...investigacion, secciones: [...investigacion.secciones, { clave: "s2", contenido: { pilares: ["p1"] } }, { clave: "s8", contenido: { texto: "En conclusión." } }] };
-    expect(porcentajeEscrito(casi)).toBe(88);
-    expect(sePuedeUsar(casi)).toBe(true);
-    expect(sePuedeUsar({ ...investigacion, estado: "sent" })).toBe(true);
+    expect(sePuedeUsar(investigacion)).toBe(true);
+    expect(sePuedeUsar({ ...investigacion, secciones: [], cifras: [], anexos: [] })).toBe(false);
+  });
+
+  it("un informe largo llega completo, en varias lecturas", () => {
+    const lineas = Array.from({ length: 300 }, (_, i) => `[F${i}] ${"x".repeat(300)}`);
+    const trozos = enTrozos(lineas);
+    expect(trozos.length).toBeGreaterThan(1);
+    expect(trozos.every((x) => x.length <= 40_000)).toBe(true);
+    expect(trozos.join("\n")).toBe(lineas.join("\n"));
   });
 });
 

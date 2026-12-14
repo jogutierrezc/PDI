@@ -120,9 +120,20 @@ function fichasDe(f: Fuente): Nueva[] {
   return out;
 }
 
+/** Cuántas cifras con meta cumple la oficina: el conteo lo hace el código, sobre todas. */
+function balance(fichas: Nueva[]): Nueva[] {
+  const conMeta = fichas.flatMap((f) => (f.cifra && f.cifra.actual !== null && f.cifra.meta !== null ? [f.cifra] : []));
+  if (conMeta.length < 5) return [];
+  const si = conMeta.filter((c) => (c.mayorMejor ? c.actual! >= c.meta! : c.actual! <= c.meta!)).length;
+  return [{ tipo: "texto", seccion: "Balance", clave: "", texto: `Balance de sus cifras: de ${n(conMeta.length)} con meta, ${n(si)} la cumplen y ${n(conMeta.length - si)} no la cumplen.` }];
+}
+
 export function indexar(fuentes: Fuente[]): Ficha[] {
   let k = 0;
-  return fuentes.flatMap((f) => fichasDe(f).map((x) => ({ ...x, id: `F${++k}`, origen: f.instancia_id, oficina: f.nombre })));
+  return fuentes.flatMap((f) => {
+    const propias = fichasDe(f);
+    return [...balance(propias), ...propias].map((x) => ({ ...x, id: `F${++k}`, origen: f.instancia_id, oficina: f.nombre }));
+  });
 }
 
 /** Qué parte del informe ya está escrita (0 a 100). Los anexos se arman solos y no cuentan. */
@@ -138,9 +149,8 @@ export function porcentajeEscrito(f: Fuente): number {
   return Math.round((escritas.length / secciones.length) * 100);
 }
 
-/** Enviado o aprobado entra siempre; un borrador, solo con más del 80 % escrito. */
-export const MINIMO_BORRADOR = 80;
-export const sePuedeUsar = (f: Fuente) => f.estado === "ok" || f.estado === "sent" || porcentajeEscrito(f) > MINIMO_BORRADOR;
+/** Todo informe con algo escrito entra, enviado o por enviar; el que no está aprobado se presenta como preliminar. */
+export const sePuedeUsar = (f: Fuente) => fichasDe(f).length > 0;
 
 export interface Hallazgo {
   tipo: "contradiccion" | "sin_respaldo" | "incompleto";

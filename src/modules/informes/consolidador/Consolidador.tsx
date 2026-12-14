@@ -12,9 +12,10 @@ import { useGuardarSeccion, useSecciones } from "../datos";
 import type { CicloRow, SeccionDef } from "../types";
 import { Aviso, Cargando, EstadoPill, Vacio } from "../ui/comunes";
 import { planearConPilo, redactarConsolidado, useConsolidadores, useFuentesConsolidado, validarConPilo, type Consolidador as Informe } from "./datos";
-import { cifrasSinFicha, indexar, MINIMO_BORRADOR, NOMBRE_HALLAZGO, NOMBRE_TIPO, porcentajeEscrito, revisarConCodigo, sePuedeUsar, type Ficha, type Hallazgo, type TipoFicha } from "./fichas";
+import { cifrasSinFicha, indexar, NOMBRE_HALLAZGO, NOMBRE_TIPO, porcentajeEscrito, revisarConCodigo, sePuedeUsar, type Ficha, type Hallazgo, type TipoFicha } from "./fichas";
 import { datosParaPilo, enDuda, fusionar, seccionesDePilo, type ModoPaso, type Paquete } from "./logica";
 import { fichasDeOrden, ordenDe, type PlanSeccion } from "./plan";
+import { resumir, TOPE_REVISION } from "./resumen";
 import "./consolidador.css";
 
 type Paso = "oficinas" | "indice" | "validar" | "plan" | "redactar";
@@ -154,7 +155,7 @@ function Oficinas({ paquete, sin, cambiar }: { paquete: Paquete; sin: Set<string
                 <td>
                   <b>{f.nombre}</b>
                   {f.campus && <span className="cons-sub">{f.campus}</span>}
-                  {!puede && <span className="cons-sub">Se puede usar cuando lleve más del {MINIMO_BORRADOR} % escrito o lo envíe.</span>}
+                  {!puede && <span className="cons-sub">Todavía no tiene nada escrito.</span>}
                 </td>
                 <td>
                   <EstadoPill estado={f.estado} />
@@ -225,6 +226,17 @@ function Indice({ fichas, quitadas, cambiar }: { fichas: Ficha[]; quitadas: Set<
   );
 }
 
+/** Cuando no cabe todo, se dice cuánto lee Pilo. */
+function Alcance({ de, tope, nota }: { de: Ficha[]; tope?: number; nota: string }) {
+  const lee = resumir(de, tope).length;
+  if (lee === de.length) return null;
+  return (
+    <p className="inf-muted">
+      Pilo leerá {lee} de {de.length} fichas: el balance de cada oficina, sus logros y retos, y las cifras que más se apartan de la meta. {nota}
+    </p>
+  );
+}
+
 function Validar({
   instancia,
   fichas,
@@ -250,7 +262,7 @@ function Validar({
     setError("");
     setAvance("Enviando las fichas a Pilo…");
     try {
-      alRevisar(await validarConPilo(instancia, fichas, { onStep: (s) => setAvance(s.label) }));
+      alRevisar(await validarConPilo(instancia, resumir(fichas, TOPE_REVISION), { onStep: (s) => setAvance(s.label) }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo validar.");
     } finally {
@@ -262,6 +274,7 @@ function Validar({
     <>
       <div className="inf-card inf-pad cons-sec">
         <p>Pilo busca afirmaciones que las cifras desmienten, oficinas que no coinciden y datos incompletos. Puede tardar varios minutos.</p>
+        <Alcance de={fichas} tope={TOPE_REVISION} nota="Los indicadores repetidos con valores distintos y las cifras vacías ya se revisan sobre todas." />
         <button type="button" className="inf-btn inf-btn--pri" disabled={ocupado || !fichas.length} onClick={() => void revisar()}>
           {ocupado ? "Pilo está revisando…" : revisado ? "Revisar de nuevo" : "Revisar con Pilo"}
         </button>
@@ -339,7 +352,7 @@ function Plan({
         await planearConPilo(
           informe.instancia_id,
           secciones.map((s) => ({ clave: s.clave, titulo: s.titulo, guia: s.extension ?? "" })),
-          fichas.filter((f) => !duda.has(f.id)),
+          resumir(fichas.filter((f) => !duda.has(f.id))),
           { onStep: (s) => setAvance(s.label) },
         ),
       );
@@ -354,6 +367,7 @@ function Plan({
     <>
       <div className="inf-card inf-pad cons-sec">
         <p>Antes de redactar, Pilo propone qué va en cada sección y con qué información. Usted corrige y aprueba. Puede tardar varios minutos.</p>
+        <Alcance de={fichas.filter((f) => !duda.has(f.id))} nota="Para darle prioridad a algo, desmarque lo demás en el índice." />
         <button type="button" className={`inf-btn${plan ? "" : " inf-btn--pri"}`} disabled={ocupado || !fichas.length} onClick={() => void planear()}>
           {ocupado ? "Pilo está planeando…" : plan ? "Planear de nuevo" : "Planear con Pilo"}
         </button>
@@ -456,7 +470,7 @@ function Redactar({
     avisar(def.clave, "");
     try {
       const orden = ordenes[def.clave]?.trim();
-      const usadas = orden ? fichasDeOrden(orden, firmes) : firmes;
+      const usadas = resumir(orden ? fichasDeOrden(orden, firmes) : firmes);
       const r = await redactarConsolidado(
         { instancia_id: informe.instancia_id, nivel: paquete.nivel, orden: orden || undefined, datos: datosParaPilo(paquete, ciclo.anio, informe.plantilla, def, usadas) },
         { onStep: (s) => setAvance(s.label), onPart: (p) => setAvance(`Escribiendo: ${p.palabras} palabras`) },

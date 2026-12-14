@@ -45,6 +45,17 @@ export interface Paquete {
   sin_informe?: string[];
 }
 
+/** La función de borde recorta cada lectura a 40.000 caracteres: un informe largo va en varias, sin perder fichas. */
+export function enTrozos(lineas: string[], tope = 40_000): string[] {
+  const out: string[] = [];
+  for (const x of lineas) {
+    const ultimo = out.length - 1;
+    if (ultimo >= 0 && out[ultimo].length + x.length < tope) out[ultimo] += `\n${x}`;
+    else out.push(x.slice(0, tope));
+  }
+  return out;
+}
+
 /** Las secciones que Pilo redacta: las de texto y las que consolidan por función. */
 export const seccionesDePilo = (plantilla: string): SeccionDef[] => plantillaDe(plantilla).secciones.filter((s) => s.tipo === "narr" || s.consolida);
 
@@ -76,10 +87,9 @@ export function datosParaPilo(p: Paquete, anio: number, plantilla: string, def: 
     seccion: { clave: def.clave, titulo: def.titulo, tipo: def.tipo, funciones: def.dims ?? [], extension: def.extension },
     origenes: dentro.map((f) => ({ id: f.instancia_id, nombre: f.nombre, tipo: f.tipo, campus: f.campus, aprobado_en: f.aprobado_en ?? "" })),
     cifras: [],
-    indice: dentro.map((f) => ({
-      origen: f.instancia_id,
-      texto: fichas.filter((x) => x.origen === f.instancia_id).map((x) => `[${x.id}] ${NOMBRE_TIPO[x.tipo]} · ${x.seccion}: ${x.texto}`).join("\n").slice(0, 40_000),
-    })),
+    indice: dentro.flatMap((f) =>
+      enTrozos(fichas.filter((x) => x.origen === f.instancia_id).map((x) => `[${x.id}] ${NOMBRE_TIPO[x.tipo]} · ${x.seccion}: ${x.texto}`)).map((texto) => ({ origen: f.instancia_id, texto })),
+    ),
     pendientes: dentro.filter((f) => f.estado !== "ok").map((f) => `${f.nombre}: información preliminar, informe sin aprobar`),
   };
 }

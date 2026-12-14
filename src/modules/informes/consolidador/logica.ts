@@ -56,8 +56,8 @@ export function enTrozos(lineas: string[], tope = 40_000): string[] {
   return out;
 }
 
-/** Las secciones que Pilo redacta: las de texto y las que consolidan por función. */
-export const seccionesDePilo = (plantilla: string): SeccionDef[] => plantillaDe(plantilla).secciones.filter((s) => s.tipo === "narr" || s.consolida);
+/** Las secciones que Pilo redacta: las de texto, las que consolidan por función y la síntesis rectoral. */
+export const seccionesDePilo = (plantilla: string): SeccionDef[] => plantillaDe(plantilla).secciones.filter((s) => s.tipo === "narr" || s.consolida || (plantilla === "D" && s.tipo === "matriz"));
 
 /**
  * Lo que no entra a la redacción hasta que se resuelva. No basta con pedirle a Pilo que no lo afirme: lo repite.

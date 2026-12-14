@@ -920,6 +920,7 @@ function CuerpoSeccion({
                 ),
             })}
           </div>
+          {Boolean(c.bloques?.length) && <BloquesLibres bloques={c.bloques ?? []} editable={editable} cambiar={(bloques) => cambiar({ ...c, bloques })} cifras={m.citables} resolver={resolver} />}
         </>
       );
     case "filas":
@@ -985,6 +986,7 @@ function CuerpoSeccion({
             <span className="inf-src">Lista numerada con los archivos y enlaces cargados</span>
           </div>
           <TablaAnexos anexos={anexos} />
+          {Boolean(c.bloques?.length) && <BloquesLibres bloques={c.bloques ?? []} editable={editable} cambiar={(bloques) => cambiar({ ...c, bloques })} cifras={m.citables} resolver={resolver} />}
         </div>
       );
     case "libre":

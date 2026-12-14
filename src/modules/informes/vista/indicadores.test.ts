@@ -55,3 +55,13 @@ describe("numeroDe con decimales largos", () => {
     expect(numeroDe("-2.840")).toBe(-2840);
   });
 });
+
+describe("síntesis y anexos del informe rectoral en el PDF", () => {
+  const bloques = [{ id: "c", tipo: "tabla" as const, titulo: "Logros por oficina", nota: "", origen: "Consolidador", cargada: "", encabezados: ["Oficina", "Logro"], filas: [["Investigación", "Nuevo semillero"]] }];
+  it("imprimen el texto y las tablas que pasó el consolidador, sin avisar que están vacías", () => {
+    const h = html([seccion({ clave: "s7", tipo: "matriz", texto: "Lectura del año.", bloques }), seccion({ clave: "s8", tipo: "anexos", bloques })]);
+    expect(h).toContain("Lectura del año.");
+    expect(h.split("Nuevo semillero")).toHaveLength(3);
+    expect(h).not.toContain("No se cargaron anexos.");
+  });
+});

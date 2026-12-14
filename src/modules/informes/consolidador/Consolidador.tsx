@@ -9,13 +9,15 @@
 
 import { useMemo, useState } from "react";
 import { useGuardarSeccion, useSecciones } from "../datos";
-import type { CicloRow, SeccionDef } from "../types";
+import { plantillaDe } from "../plantillas";
+import type { BloqueLibre, CicloRow, SeccionDef } from "../types";
 import { Aviso, Cargando, EstadoPill, Vacio } from "../ui/comunes";
 import { planearConPilo, redactarConsolidado, useConsolidadores, useFuentesConsolidado, validarConPilo, type Consolidador as Informe } from "./datos";
 import { cifrasSinFicha, indexar, NOMBRE_HALLAZGO, NOMBRE_TIPO, porcentajeEscrito, revisarConCodigo, sePuedeUsar, type Ficha, type Hallazgo, type TipoFicha } from "./fichas";
 import { datosParaPilo, enDuda, fusionar, seccionesDePilo, type ModoPaso, type Paquete } from "./logica";
 import { fichasDeOrden, ordenDe, type PlanSeccion } from "./plan";
 import { resumir, TOPE_REVISION } from "./resumen";
+import { conTablas, GUIA_SINTESIS, INSTRUCCION_SINTESIS, paraSintesis, tablaDeAnexos, tablasDeSintesis } from "./sintesis";
 import "./consolidador.css";
 
 type Paso = "oficinas" | "indice" | "validar" | "plan" | "redactar";
@@ -351,7 +353,7 @@ function Plan({
       alPlanear(
         await planearConPilo(
           informe.instancia_id,
-          secciones.map((s) => ({ clave: s.clave, titulo: s.titulo, guia: s.extension ?? "" })),
+          secciones.map((s) => ({ clave: s.clave, titulo: s.titulo, guia: s.tipo === "matriz" ? GUIA_SINTESIS : (s.extension ?? "") })),
           resumir(fichas.filter((f) => !duda.has(f.id))),
           { onStep: (s) => setAvance(s.label) },
         ),
@@ -470,9 +472,10 @@ function Redactar({
     avisar(def.clave, "");
     try {
       const orden = ordenes[def.clave]?.trim();
-      const usadas = resumir(orden ? fichasDeOrden(orden, firmes) : firmes);
+      const sintesis = def.tipo === "matriz";
+      const usadas = resumir(orden ? fichasDeOrden(orden, firmes) : sintesis ? paraSintesis(firmes) : firmes);
       const r = await redactarConsolidado(
-        { instancia_id: informe.instancia_id, nivel: paquete.nivel, orden: orden || undefined, datos: datosParaPilo(paquete, ciclo.anio, informe.plantilla, def, usadas) },
+        { instancia_id: informe.instancia_id, nivel: paquete.nivel, orden: orden || undefined, instruccion: sintesis ? INSTRUCCION_SINTESIS : undefined, datos: datosParaPilo(paquete, ciclo.anio, informe.plantilla, def, usadas) },
         { onStep: (s) => setAvance(s.label), onPart: (p) => setAvance(`Escribiendo: ${p.palabras} palabras`) },
       );
       setBorradores((b) => ({ ...b, [def.clave]: r.texto }));
@@ -495,6 +498,28 @@ function Redactar({
       avisar(def.clave, e instanceof Error ? e.message : "No se pudo guardar la sección.");
     }
   };
+
+  const ponerTablas = async (clave: string, tablas: BloqueLibre[]) => {
+    const contenido = actuales.data?.find((s) => s.clave === clave)?.contenido ?? {};
+    try {
+      await guardar.mutateAsync({ instancia: informe.instancia_id, clave, contenido: conTablas(contenido, tablas), listo: false });
+      avisar(`t:${clave}`, "Las tablas quedaron en el informe. Revíselas en Mi informe.");
+    } catch (e) {
+      avisar(`t:${clave}`, e instanceof Error ? e.message : "No se pudieron guardar las tablas.");
+    }
+  };
+  const botonTablas = (clave: string, tablas: BloqueLibre[], texto: string) =>
+    tablas.length > 0 && (
+      <>
+        <p className="inf-muted">{tablas.map((b) => (b.tipo === "tabla" ? `${b.titulo} (${b.filas.length})` : "")).join(" · ")}</p>
+        <button type="button" className="inf-btn" disabled={!editable || actuales.isPending || guardar.isPending} onClick={() => void ponerTablas(clave, tablas)}>
+          {texto}
+        </button>
+        {avisos[`t:${clave}`] && <p role="status">{avisos[`t:${clave}`]}</p>}
+      </>
+    );
+  const anexos = plantillaDe(informe.plantilla).secciones.find((s) => s.tipo === "anexos");
+  const tablasAnexos = tablaDeAnexos(firmes);
 
   return (
     <>
@@ -555,9 +580,16 @@ function Redactar({
               </>
             )}
             {avisos[def.clave] && <p role="status">{avisos[def.clave]}</p>}
+            {def.tipo === "matriz" && botonTablas(def.clave, tablasDeSintesis(firmes), "Pasar las tablas al informe")}
           </section>
         );
       })}
+      {anexos && tablasAnexos.length > 0 && (
+        <section className="inf-card inf-pad cons-sec">
+          <h3 className="inf-t">{anexos.titulo}</h3>
+          {botonTablas(anexos.clave, tablasAnexos, "Pasar los anexos al informe")}
+        </section>
+      )}
     </>
   );
 }

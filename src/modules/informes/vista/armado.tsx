@@ -517,6 +517,21 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive, detallada
   };
   const sinContenido = (t = "Esta sección no tiene contenido.") => u.push(unidadFija(k("vacio"), i, <div className="vi-u"><p className="vi-vacio">{t}</p></div>));
 
+  const bloques = () =>
+    s.bloques.forEach((b, n) => {
+      if (b.tipo === "texto") texto(`b${n}`, b.texto);
+      else if (b.tipo === "drive") u.push(...unidadesDrive(s, i, r, b.drive, k(`b${n}:drive`)));
+      else
+        u.push(
+          unidadTabla(k(`b${n}:tabla`), i, {
+            titulo: b.titulo.trim() || undefined,
+            columnas: tablaPublica(b.encabezados, b.filas).encabezados.map((c) => ({ etiqueta: c })),
+            filas: tablaPublica(b.encabezados, b.filas).filas.map((f) => ({ celdas: f })),
+            nota: b.nota.trim() || undefined,
+          }),
+        );
+    });
+
   switch (s.tipo) {
     case "narr":
       if (s.texto) texto("t", s.texto);
@@ -765,8 +780,9 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive, detallada
         if (rezagadas.length) u.push(unidadTabla(k("rezagadas"), i, tablaIndicadores(rezagadas, { titulo: `Indicadores rezagados (${rezagadas.length})`, continua: "Indicadores rezagados (continúa)", fuente: undefined })));
         const resto = s.matriz.filter((f) => !detalladas.has(f.clave));
         if (resto.length) u.push(unidadTabla(k("todas"), i, tablaIndicadores(resto, { titulo: resto.length === s.matriz.length ? "Indicadores del informe" : "Otros indicadores del informe", continua: "Indicadores del informe (continúa)" })));
-      } else if (!s.texto && !sin?.plan && !sin?.metas) sinContenido("Todavía no hay cifras incluidas en el informe.");
-      if (s.texto) texto("t", s.texto, "Lectura de la unidad");
+      } else if (!s.texto && !s.bloques.length && !sin?.plan && !sin?.metas) sinContenido("Todavía no hay cifras incluidas en el informe.");
+      if (s.texto) texto("t", s.texto, s.matriz.length ? "Lectura de la unidad" : undefined);
+      bloques();
       break;
     }
     case "filas":
@@ -802,23 +818,10 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive, detallada
         });
       } else sinContenido();
       break;
-    case "libre": {
-      s.bloques.forEach((b, n) => {
-        if (b.tipo === "texto") texto(`b${n}`, b.texto);
-        else if (b.tipo === "drive") u.push(...unidadesDrive(s, i, r, b.drive, k(`b${n}:drive`)));
-        else
-          u.push(
-            unidadTabla(k(`b${n}:tabla`), i, {
-              titulo: b.titulo.trim() || undefined,
-              columnas: tablaPublica(b.encabezados, b.filas).encabezados.map((c) => ({ etiqueta: c })),
-              filas: tablaPublica(b.encabezados, b.filas).filas.map((f) => ({ celdas: f })),
-              nota: b.nota.trim() || undefined,
-            }),
-          );
-      });
+    case "libre":
+      bloques();
       if (!s.bloques.some((b) => (b.tipo === "texto" ? b.texto : b.tipo === "drive" ? b.drive.length : b.filas.length))) sinContenido();
       break;
-    }
     case "evid":
     case "anexos":
       if (s.anexos.length) {
@@ -837,7 +840,8 @@ function unidadesSeccion(s: SeccionLibro, i: number, r: RecursosDrive, detallada
             nota: "Los archivos se entregan aparte, en la carpeta del informe.",
           }),
         );
-      } else if (!s.evidenciasPlan.length) sinContenido("No se cargaron anexos.");
+      } else if (!s.evidenciasPlan.length && !s.bloques.length) sinContenido("No se cargaron anexos.");
+      bloques();
       if (s.evidenciasPlan.length) {
         u.push(
           unidadTabla(k("evp"), i, {

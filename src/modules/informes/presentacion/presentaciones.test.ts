@@ -83,3 +83,23 @@ describe("estado de la generación", () => {
     expect(reducirGeneracion(e, { t: "pensar", texto: "x" })).toBe(e);
   });
 });
+
+import { consumirDone } from "./presentaciones";
+
+describe("consumirDone (fases del informe largo)", () => {
+  async function* de(...t: string[]) {
+    for (const x of t) yield x;
+  }
+  it("entrega el contenido del done y reenvía pasos y razonamiento", async () => {
+    const pasos: string[] = [];
+    let pensado = "";
+    const r = await consumirDone(de('event: step\ndata: {"id":"redactando","texto":"Redactando «A» (1 de 2)"}\n\n: latido\n\nevent: thinking\ndata: {"text":"hmm"}\n\nevent: done\ndata: {"seccion":1,"diapositivas":[]}\n\n'), { onStep: (p) => pasos.push(p.texto), onThinking: (t) => (pensado += t) });
+    expect(r).toEqual({ seccion: 1, diapositivas: [] });
+    expect(pasos).toEqual(["Redactando «A» (1 de 2)"]);
+    expect(pensado).toBe("hmm");
+  });
+  it("un flujo que se corta sin done falla con un mensaje claro, y un error del servidor se respeta", async () => {
+    await expect(consumirDone(de('event: step\ndata: {"id":"leyendo","texto":"x"}\n\n'))).rejects.toThrow("se cortó");
+    await expect(consumirDone(de('event: error\ndata: {"code":"astra_limite","message":"Límite"}\n\n'))).rejects.toMatchObject({ code: "astra_limite" });
+  });
+});

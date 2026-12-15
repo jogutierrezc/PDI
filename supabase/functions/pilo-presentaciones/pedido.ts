@@ -6,6 +6,8 @@ import { esTono } from "./tonos.ts";
 import type { Tono } from "./tonos.ts";
 
 export const MAX_INFORME_BYTES = 300_000;
+/** El pedido «armar» trae además las diapositivas redactadas. */
+export const MAX_PEDIDO_BYTES = 900_000
 export const MAX_ENFOQUE = 300;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -15,6 +17,14 @@ export interface PedidoLeido {
   duracion_min?: number;
   enfoque?: string;
   informe: unknown;
+  /** Informe largo por fases: «plan», «seccion» (con `seccion`) o «armar» (con `secciones`). Sin fase: una sola llamada. */
+  fase?: "plan" | "seccion" | "armar";
+  seccion?: number;
+  plan?: unknown;
+  secciones?: { n: number; diapositivas: unknown[] }[];
+  ajustes?: string[];
+  pensamiento_s?: number;
+  reintento?: boolean;
 }
 
 export type LecturaPedido = { ok: true; pedido: PedidoLeido } | { ok: false; error: string; code: string; status: number };
@@ -43,5 +53,26 @@ export function leerPedido(cuerpo: unknown): LecturaPedido {
   if (!c.informe || typeof c.informe !== "object" || Array.isArray(c.informe)) return mal("Falta el informe (JSON plano).");
   const tam = new TextEncoder().encode(JSON.stringify(c.informe)).length;
   if (tam > MAX_INFORME_BYTES) return mal(`El informe pesa ${Math.round(tam / 1024)} KB y el tope es ${Math.round(MAX_INFORME_BYTES / 1000)} KB.`, "informe_grande", 413);
-  return { ok: true, pedido: { instancia_id: id, tono: c.tono, duracion_min: duracion, enfoque, informe: c.informe } };
+  const base: PedidoLeido = { instancia_id: id, tono: c.tono, duracion_min: duracion, enfoque, informe: c.informe };
+  if (c.fase === undefined || c.fase === null) return { ok: true, pedido: base };
+  if (c.fase !== "plan" && c.fase !== "seccion" && c.fase !== "armar") return mal("Fase inválida: plan, seccion o armar.");
+  base.fase = c.fase;
+  if (c.fase === "seccion") {
+    const n = Number(c.seccion);
+    if (!Number.isInteger(n) || n < 1 || n > 200) return mal("Falta el número de la sección.");
+    base.seccion = n;
+    base.plan = c.plan;
+  }
+  if (c.fase === "armar") {
+    if (!Array.isArray(c.secciones) || c.secciones.length > 200) return mal("Faltan las secciones redactadas.");
+    base.secciones = c.secciones.flatMap((x) => {
+      const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+      return Number.isInteger(o.n) && Array.isArray(o.diapositivas) ? [{ n: o.n as number, diapositivas: o.diapositivas.slice(0, 40) as unknown[] }] : [];
+    });
+    base.plan = c.plan;
+    base.ajustes = Array.isArray(c.ajustes) ? c.ajustes.filter((a): a is string => typeof a === "string").map((a) => a.slice(0, 300)).slice(0, 60) : [];
+    base.pensamiento_s = Number.isFinite(Number(c.pensamiento_s)) ? Math.max(0, Math.min(36000, Number(c.pensamiento_s))) : 0;
+    base.reintento = c.reintento === true;
+  }
+  return { ok: true, pedido: base };
 }

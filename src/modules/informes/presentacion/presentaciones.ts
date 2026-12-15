@@ -125,7 +125,8 @@ async function* trozos(body: ReadableStream<Uint8Array>): AsyncGenerator<string>
   }
 }
 
-export async function crearPresentacion(pedido: PedidoPresentacion, h: ManejadoresPresentacion = {}): Promise<ResultadoPresentacion> {
+/** Abre el pedido y devuelve la respuesta ya comprobada (HTTP correcto y con cuerpo). */
+async function abrirFlujo(pedido: Record<string, unknown>, h: ManejadoresPresentacion): Promise<Response> {
   const base = (import.meta.env.VITE_SUPABASE_URL ?? "http://localhost:54321").replace(/\/+$/, "");
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "public-anon-key";
   let token = anonKey;
@@ -148,10 +149,97 @@ export async function crearPresentacion(pedido: PedidoPresentacion, h: Manejador
   }
   if (!r.ok) throw errorHttp(r.status, await r.json().catch(() => null), r.headers.get("Retry-After"));
   if (!r.body) throw new ErrorPresentacionCliente("El servidor no mandó el flujo.", "proveedor");
+  return r;
+}
+
+export async function crearPresentacion(pedido: PedidoPresentacion, h: ManejadoresPresentacion = {}): Promise<ResultadoPresentacion> {
+  const r = await abrirFlujo({ ...pedido }, h);
   try {
-    return await consumirFlujo(trozos(r.body), h);
+    return await consumirFlujo(trozos(r.body!), h);
   } catch (e) {
     if (h.signal?.aborted) throw new ErrorPresentacionCliente(mensajeDeCodigo("cancelado"), "cancelado");
+    throw e;
+  }
+}
+
+/** Lee el flujo y entrega el contenido del evento `done` tal cual (las fases intermedias no son una presentación). */
+export async function consumirDone(chunks: AsyncIterable<string>, h: ManejadoresPresentacion = {}): Promise<Record<string, unknown>> {
+  const sse = createSseParser();
+  let hecho: Record<string, unknown> | null = null;
+  let fallo: ErrorPresentacionCliente | null = null;
+  const atender = (m: { event: string; data: string }) => {
+    let d: Record<string, unknown>;
+    try {
+      d = JSON.parse(m.data) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (m.event === "step") h.onStep?.({ id: d.id as PasoPresentacion["id"], texto: String(d.texto ?? "") });
+    else if (m.event === "thinking") h.onThinking?.(String(d.text ?? ""));
+    else if (m.event === "done") hecho = d;
+    else if (m.event === "error") {
+      const code = String(d.code ?? "proveedor");
+      fallo = new ErrorPresentacionCliente(String(d.message ?? mensajeDeCodigo(code)), code, undefined, Array.isArray(d.detalle) ? (d.detalle as string[]) : undefined);
+    }
+  };
+  for await (const c of chunks) for (const m of sse.push(c)) atender(m);
+  for (const m of sse.flush()) atender(m);
+  if (fallo) throw fallo;
+  if (!hecho) throw new ErrorPresentacionCliente("La conexión se cortó antes de terminar este paso. Intente de nuevo.", "proveedor");
+  return hecho;
+}
+
+/** Fallos que no se saltan: sin Astra, sin cupo, sin sesión o cancelado. */
+const FATALES = new Set(["astra_apagado", "astra_limite", "sin_sesion", "sin_acceso", "cancelado", "informe_grande", "pedido"]);
+
+/**
+ * Informe largo: el servidor no aguanta una sola petición de varios minutos, así que se hace por fases, una
+ * petición corta cada una: plan → una por sección (con su razonamiento en vivo) → armado. Si el informe cabe en una
+ * llamada, el plan lo dice y se usa el camino de siempre.
+ */
+export async function crearPresentacionPorFases(pedido: PedidoPresentacion, h: ManejadoresPresentacion = {}): Promise<ResultadoPresentacion> {
+  const t0 = Date.now();
+  const fase = async (extra: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const r = await abrirFlujo({ ...pedido, ...extra }, h);
+    if ((r.headers.get("Content-Type") ?? "").includes("application/json")) return (await r.json()) as Record<string, unknown>;
+    return consumirDone(trozos(r.body!), h);
+  };
+  const cancelado = () => new ErrorPresentacionCliente(mensajeDeCodigo("cancelado"), "cancelado");
+  try {
+    const plan = await fase({ fase: "plan" });
+    if (plan.modo !== "secciones") return await crearPresentacion(pedido, h);
+    const secciones = (Array.isArray(plan.secciones) ? plan.secciones : []) as { n: number; titulo: string }[];
+    const ajustes = Array.isArray(plan.ajustes) ? (plan.ajustes as string[]) : [];
+    const hechas: { n: number; diapositivas: unknown[] }[] = [];
+    let reintento = false;
+    for (const s of secciones) {
+      if (h.signal?.aborted) throw cancelado();
+      h.onStep?.({ id: "redactando", texto: `Redactando «${s.titulo}» (${s.n} de ${secciones.length})` });
+      h.onThinking?.(`\n\n— ${s.titulo} —\n`);
+      let hecha: Record<string, unknown> | null = null;
+      for (let intento = 0; intento < 2 && !hecha; intento++) {
+        try {
+          hecha = await fase({ fase: "seccion", seccion: s.n, plan: plan.plan });
+        } catch (e) {
+          const code = e instanceof ErrorPresentacionCliente ? e.code : "";
+          if (h.signal?.aborted || FATALES.has(code)) throw e;
+          // Un corte de red o del proveedor se reintenta una vez; lo demás omite la sección y lo dice.
+          if (intento === 0 && ["red", "proveedor"].includes(code)) continue;
+          ajustes.push(`La sección «${s.titulo}» no se pudo redactar y no está en la presentación.`);
+          break;
+        }
+      }
+      if (!hecha) continue;
+      hechas.push({ n: s.n, diapositivas: Array.isArray(hecha.diapositivas) ? hecha.diapositivas : [] });
+      if (Array.isArray(hecha.ajustes)) ajustes.push(...(hecha.ajustes as string[]));
+      if (hecha.reintento === true) reintento = true;
+    }
+    if (!hechas.some((x) => x.diapositivas.length)) throw new ErrorPresentacionCliente("Pilo no logró redactar ninguna sección. Intente de nuevo.", "presentacion_invalida");
+    h.onStep?.({ id: "validando", texto: "Armando la presentación y revisando cifras y enlaces" });
+    const r = await abrirFlujo({ ...pedido, fase: "armar", plan: plan.plan, secciones: hechas, ajustes, reintento, pensamiento_s: Math.round((Date.now() - t0) / 100) / 10 }, h);
+    return await consumirFlujo(trozos(r.body!), h);
+  } catch (e) {
+    if (h.signal?.aborted) throw cancelado();
     throw e;
   }
 }

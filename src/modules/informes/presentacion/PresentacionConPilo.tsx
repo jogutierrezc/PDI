@@ -19,6 +19,7 @@ import { abrirPresentacion, useEliminarPresentacion, useGuardarPresentacion, use
 import { INFO_TONOS, TONOS, otroTono } from "./modelo";
 import type { Presentacion, Tono } from "./modelo";
 import type { NoVerificado } from "./presentaciones";
+import { ListaSubidas, SubirPresentacion } from "./SubirPresentacion";
 import { usePresentacion } from "./usePresentacion";
 
 const Visor = lazy(() => import("./Visor"));
@@ -44,6 +45,7 @@ interface Abierta {
 export function PresentacionConPilo({ instanciaId, obtenerEntrada, listo = true }: { instanciaId: string; /** El JSON de `entradaLibro`, ya resuelto con cifras. */ obtenerEntrada: () => unknown; listo?: boolean }) {
   const [dialogo, setDialogo] = useState(false);
   const [lista, setLista] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
   const [abierta, setAbierta] = useState<Abierta | null>(null);
   const [tono, setTono] = useState<Tono>("institucional");
   const [duracion, setDuracion] = useState("");
@@ -108,12 +110,17 @@ export function PresentacionConPilo({ instanciaId, obtenerEntrada, listo = true 
       <button type="button" className="inf-btn" aria-expanded={lista} onClick={() => setLista((x) => !x)}>
         Presentaciones de este informe
       </button>
+      <button type="button" className="inf-btn" onClick={() => { setLista(true); setSubiendo(true); }} title="Suba un PowerPoint (.pptx, hasta 100 MB) para guardarlo junto a este informe">
+        <Icon name="upload" size={16} /> Subir presentación
+      </button>
 
       {lista && (
         <div className="inf-card inf-pad pr-guardadas" style={{ flexBasis: "100%", display: "grid", gap: 8 }}>
           <Guardadas instanciaId={instanciaId} q={guardadas} onAbrir={abrirGuardada} />
+          <ListaSubidas instanciaId={instanciaId} onSubir={() => setSubiendo(true)} />
         </div>
       )}
+      {subiendo && <SubirPresentacion instanciaId={instanciaId} onCerrar={() => setSubiendo(false)} />}
       {aviso && (
         <p className="inf-error" role="alert" style={{ flexBasis: "100%" }}>
           {aviso}

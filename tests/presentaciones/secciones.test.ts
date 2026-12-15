@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { generar } from "../../supabase/functions/pilo-presentaciones/nucleo";
+import { armarPorSecciones, planearSecciones, redactarSeccion } from "../../supabase/functions/pilo-presentaciones/nucleo";
+import { leerPedido } from "../../supabase/functions/pilo-presentaciones/pedido";
 import { conviertePorSecciones, dividirInforme, envolverSeccion, leerPlan } from "../../supabase/functions/pilo-presentaciones/secciones";
 import { PRESUPUESTO_INFORME } from "../../supabase/functions/pilo-presentaciones/prompt";
 import { informeEjemplo } from "../../src/modules/informes/presentacion/ejemplo";
@@ -38,11 +39,10 @@ describe("informe por secciones", () => {
   });
 });
 
-describe("generar por secciones", () => {
-  const plan = JSON.stringify({ titulo: "Informe de gestión 2026", subtitulo: "Vicerrectoría de Extensión", mensajes: [1, 2, 3, 4].map((n) => ({ seccion: n, mensaje: `Mensaje de la sección ${n}` })) });
+describe("informe largo por fases", () => {
+  const plan = { titulo: "Informe de gestión 2026", subtitulo: "Vicerrectoría de Extensión", mensajes: [1, 2, 3, 4].map((n) => ({ seccion: n, mensaje: `Mensaje de la sección ${n}` })) };
   const seccion = (n: number) => JSON.stringify({ titulo: "s", diapositivas: [{ tipo: "texto", titulo: `Contenido ${n}`, parrafos: [`Párrafo de la sección ${n}.`] }] });
-
-  function armar(falla: number[] = []) {
+  const armar = (respuesta: (sistema: string) => string) => {
     const pasos: string[] = [];
     const sistemas: string[] = [];
     const d = {
@@ -50,42 +50,61 @@ describe("generar por secciones", () => {
         if (e === "step") pasos.push(String(datos.texto));
       },
       llamar: async (mensajes: { role: string; content: string }[]) => {
-        const sistema = mensajes[0].content;
-        sistemas.push(sistema);
-        if (sistema.includes("solo planeas el hilo")) return { texto: plan, pensamiento: "" };
-        const n = Number(sistema.match(/SOLO la sección (\d+) de/)![1]);
-        return { texto: falla.includes(n) ? "esto no es json" : seccion(n), pensamiento: "" };
+        sistemas.push(mensajes[0].content);
+        return { texto: respuesta(mensajes[0].content), pensamiento: "" };
       },
     };
     return { d, pasos, sistemas };
-  }
+  };
+  const pedido = { tono: "ejecutivo" as const, informe: informeLargo };
 
-  it("arma portada, agenda, portada de cada sección, su contenido y cierre", async () => {
-    const { d, pasos } = armar();
-    const r = await generar(d, { tono: "ejecutivo", informe: informeLargo });
+  it("el plan de un informe corto dice «una» sin llamar a Astra", async () => {
+    const { d, sistemas } = armar(() => "");
+    expect(await planearSecciones(d, { tono: "ejecutivo", informe: informeEjemplo })).toEqual({ modo: "una" });
+    expect(sistemas).toHaveLength(0);
+  });
+
+  it("plan → una llamada por sección → armado, cada fase por separado", async () => {
+    const f1 = armar(() => JSON.stringify(plan));
+    const pl = await planearSecciones(f1.d, pedido);
+    expect(pl.modo).toBe("secciones");
+    if (pl.modo !== "secciones") return;
+    expect(pl.secciones.map((x) => x.titulo)).toEqual(["Sección 1", "Sección 2", "Sección 3", "Sección 4"]);
+
+    const f2 = armar((sis) => seccion(Number(sis.match(/SOLO la sección (\d+) de/)![1])));
+    const hechas = [];
+    for (const x of pl.secciones) hechas.push(await redactarSeccion(f2.d, pedido, x.n, pl.plan));
+    expect(f2.pasos[1]).toContain("«Sección 2» (2 de 4)");
+    expect(f2.sistemas.every((s) => s.includes("MODO POR SECCIONES"))).toBe(true);
+
+    const r = armarPorSecciones(pedido, pl.plan, hechas, hechas.flatMap((h) => h.ajustes), 12, false);
     const tipos = r.presentacion.diapositivas.map((x) => x.tipo);
-    expect(tipos[0]).toBe("portada");
-    expect(tipos[1]).toBe("agenda");
-    expect(tipos.at(-1)).toBe("cierre");
+    expect([tipos[0], tipos[1], tipos.at(-1)]).toEqual(["portada", "agenda", "cierre"]);
     expect(tipos.filter((t) => t === "seccion")).toHaveLength(4);
     expect(tipos.filter((t) => t === "texto")).toHaveLength(4);
-    const sec = r.presentacion.diapositivas.find((x) => x.tipo === "seccion") as { bajada?: string };
-    expect(sec.bajada).toBe("Mensaje de la sección 1");
-    expect(pasos.some((p) => p.includes("«Sección 2»"))).toBe(true);
+    expect((r.presentacion.diapositivas.find((x) => x.tipo === "seccion") as { bajada?: string }).bajada).toBe("Mensaje de la sección 1");
+    expect(r.pensamiento_s).toBe(12);
   });
 
-  it("cada llamada de sección trae solo lo suyo y su libro de cifras", async () => {
-    const { d, sistemas } = armar();
-    await generar(d, { tono: "ejecutivo", informe: informeLargo });
-    expect(sistemas.filter((s) => s.includes("MODO POR SECCIONES"))).toHaveLength(4);
-  });
-
-  it("una sección que no se logra se omite y se dice, sin tumbar la presentación", async () => {
-    const { d } = armar([3]);
-    const r = await generar(d, { tono: "ejecutivo", informe: informeLargo });
-    expect(r.ajustes.join(" ")).toContain("La sección «Sección 3» no se pudo redactar");
+  it("una sección que no se logra devuelve cero láminas, se dice, y el armado sigue sin ella", async () => {
+    const { d } = armar(() => "esto no es json");
+    const mala = await redactarSeccion(d, pedido, 3, plan);
+    expect(mala.diapositivas).toEqual([]);
+    expect(mala.reintento).toBe(true);
+    expect(mala.ajustes.join(" ")).toContain("La sección «Sección 3» no se pudo redactar");
+    const buenas = [1, 2, 4].map((n) => ({ n, diapositivas: [{ tipo: "texto", titulo: `Contenido ${n}`, parrafos: ["Párrafo."] }] }));
+    const r = armarPorSecciones(pedido, plan, [...buenas, { n: 3, diapositivas: mala.diapositivas }], mala.ajustes, 1, true);
     expect(r.presentacion.diapositivas.filter((x) => x.tipo === "seccion")).toHaveLength(3);
-    expect(r.reintento).toBe(true);
+    expect(r.ajustes.join(" ")).toContain("«Sección 3»");
+  });
+
+  it("el pedido valida las fases", () => {
+    const base = { instancia_id: "11111111-2222-3333-4444-555555555555", tono: "ejecutivo", informe: { a: 1 } };
+    expect(leerPedido({ ...base, fase: "plan" }).ok).toBe(true);
+    expect(leerPedido({ ...base, fase: "seccion" }).ok).toBe(false);
+    expect(leerPedido({ ...base, fase: "seccion", seccion: 2, plan: {} }).ok).toBe(true);
+    expect(leerPedido({ ...base, fase: "armar", secciones: [{ n: 1, diapositivas: [] }, "x"], plan: {} })).toMatchObject({ ok: true, pedido: { secciones: [{ n: 1, diapositivas: [] }] } });
+    expect(leerPedido({ ...base, fase: "otra" }).ok).toBe(false);
   });
 });
 

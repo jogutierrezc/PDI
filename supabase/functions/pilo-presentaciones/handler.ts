@@ -7,8 +7,10 @@
 import { ErrorAstra, llamarAstra } from "./astra.ts";
 import type { DestinoAstra } from "./astra.ts";
 import { revisarLimite } from "./limite.ts";
-import { ErrorPresentacion, generar } from "./nucleo.ts";
-import { MAX_INFORME_BYTES, leerPedido } from "./pedido.ts";
+import { ErrorPresentacion, armarPorSecciones, generar, planearSecciones, redactarSeccion } from "./nucleo.ts";
+import { MAX_PEDIDO_BYTES, leerPedido } from "./pedido.ts";
+import { conviertePorSecciones } from "./secciones.ts";
+import { PRESUPUESTO_INFORME } from "./prompt.ts";
 
 export const ASTRA_ETIQUETA = "Pilo Astra 1.0";
 
@@ -58,7 +60,7 @@ export function crearManejador(d: DepsManejador) {
 
     // El pedido
     const texto = await request.text();
-    if (texto.length > MAX_INFORME_BYTES * 1.5) return json({ error: "El pedido es demasiado grande.", code: "informe_grande" }, 413);
+    if (texto.length > MAX_PEDIDO_BYTES * 1.5) return json({ error: "El pedido es demasiado grande.", code: "informe_grande" }, 413);
     let cuerpo: unknown;
     try {
       cuerpo = JSON.parse(texto || "{}");
@@ -77,8 +79,11 @@ export function crearManejador(d: DepsManejador) {
     const dest = cfg.habilitado ? cfg.destino : null;
     if (!dest) return json({ error: `${ASTRA_ETIQUETA} no está disponible: la administración debe encenderlo y configurarlo en Pilo Work. La presentación solo se crea con Astra.`, code: "astra_apagado" }, 503);
 
-    // Límite por persona y hora
-    const lim = await revisarLimite({ usuario, limite: cfg.limiteHora, sal: d.sal, golpe: d.golpe });
+    // Un informe corto no necesita fases: se responde sin gastar Astra ni el límite (el pedido siguiente sí cuenta).
+    if (pedido.fase === "plan" && !conviertePorSecciones(pedido.informe, PRESUPUESTO_INFORME)) return json({ modo: "una" });
+
+    // Límite por persona y hora: una vez por presentación (las secciones y el armado son parte de la misma).
+    const lim = pedido.fase === "seccion" || pedido.fase === "armar" ? { ok: true as const } : await revisarLimite({ usuario, limite: cfg.limiteHora, sal: d.sal, golpe: d.golpe });
     if (!lim.ok) return json({ error: `Llegó al límite de ${ASTRA_ETIQUETA} por esta hora. Vuelva a intentar más tarde.`, code: "astra_limite", retry_after: lim.retry }, 429, { "Retry-After": String(lim.retry) });
 
     const enc = new TextEncoder();
@@ -91,20 +96,38 @@ export function crearManejador(d: DepsManejador) {
             /* la persona cerró la página */
           }
         };
+        // Latido: la redacción por secciones puede pasar minutos sin enviar nada y el proxy cortaría el flujo.
+        const latido = setInterval(() => {
+          try {
+            controller.enqueue(enc.encode(": latido\n\n"));
+          } catch {
+            /* cerrado */
+          }
+        }, 8000);
         try {
-          const r = await generar(
-            {
-              emitir: (e, datos) => mandar(e, datos),
-              llamar: (mensajes, onThinking) => llamarAstra({ dest, mensajes, effort: cfg.effort, maxTokens: cfg.maxTokens, esperaMs: cfg.esperaMs, signal: request.signal, onThinking, fetchFn: d.fetchFn }),
-            },
-            pedido,
-          );
+          const deps = {
+            emitir: (e: "step" | "thinking", datos: Record<string, unknown>) => mandar(e, datos),
+            llamar: (mensajes: Parameters<typeof llamarAstra>[0]["mensajes"], onThinking: (t: string) => void) => llamarAstra({ dest, mensajes, effort: cfg.effort, maxTokens: cfg.maxTokens, esperaMs: cfg.esperaMs, signal: request.signal, onThinking, fetchFn: d.fetchFn }),
+          };
+          if (pedido.fase === "plan") {
+            mandar("done", { ...(await planearSecciones(deps, pedido)) });
+            return;
+          }
+          if (pedido.fase === "seccion") {
+            const s = await redactarSeccion(deps, pedido, pedido.seccion ?? 0, pedido.plan);
+            mandar("done", { seccion: s.n, diapositivas: s.diapositivas, ajustes: s.ajustes, reintento: s.reintento });
+            return;
+          }
+          const r = pedido.fase === "armar"
+            ? armarPorSecciones(pedido, pedido.plan, pedido.secciones ?? [], pedido.ajustes ?? [], pedido.pensamiento_s ?? 0, pedido.reintento ?? false)
+            : await generar(deps, pedido);
           mandar("done", { presentacion: r.presentacion, no_verificado: r.no_verificado, ajustes: r.ajustes, pensamiento_s: r.pensamiento_s, reintento: r.reintento, modelo: { id: "astra", label: ASTRA_ETIQUETA } });
         } catch (e) {
           if (e instanceof ErrorPresentacion) mandar("error", { code: e.code, message: e.message, ...(e.detalle ? { detalle: e.detalle } : {}) });
           else if (e instanceof ErrorAstra) mandar("error", { code: e.code === "cancelado" || e.code === "tiempo" ? e.code : "proveedor", message: e.message });
           else mandar("error", { code: "interno", message: "No se pudo crear la presentación." });
         } finally {
+          clearInterval(latido);
           try {
             controller.close();
           } catch {

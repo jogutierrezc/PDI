@@ -11,6 +11,7 @@ import { construirLibro } from "./cifras.ts";
 import { leerJson, validarPresentacion } from "./esquema.ts";
 import type { Presentacion } from "./esquema.ts";
 import { PRESUPUESTO_INFORME, mensajesPresentacion, mensajesReintento } from "./prompt.ts";
+import type { Plan } from "./secciones.ts";
 import { conviertePorSecciones, dividirInforme, envolverSeccion, leerPlan, libroDeSeccion, mensajesPlan, mensajesSeccion, planDeRespaldo } from "./secciones.ts";
 import type { Mensaje } from "./prompt.ts";
 import type { Tono } from "./tonos.ts";
@@ -28,8 +29,6 @@ export interface Dependencias {
   /** Una llamada al modelo: devuelve el texto y el razonamiento; avisa el razonamiento por el camino. */
   llamar: (mensajes: Mensaje[], onThinking: (t: string) => void) => Promise<{ texto: string; pensamiento: string }>;
   emitir: (evento: "step" | "thinking", datos: Record<string, unknown>) => void;
-  /** Llamadas a Astra al mismo tiempo en la redacción por secciones (por defecto 3). */
-  paralelo?: number;
   ahora?: () => number;
 }
 
@@ -55,114 +54,108 @@ export const PASOS = {
   validando: "Revisando cifras y enlaces",
 } as const;
 
-/** Corre `f` sobre cada elemento con a lo sumo `n` a la vez, conservando el orden de los resultados. */
-async function enLotes<T, R>(items: T[], n: number, f: (x: T, i: number) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let siguiente = 0;
-  const obreros = Array.from({ length: Math.max(1, Math.min(n, items.length)) }, async () => {
-    while (siguiente < items.length) {
-      const i = siguiente++;
-      out[i] = await f(items[i], i);
-    }
-  });
-  await Promise.all(obreros);
-  return out;
-}
+/* -----------------------------------------------------------------------------
+   Informe largo, por fases. Cada fase es UN pedido corto (el servidor corta las peticiones largas):
+   «plan» (el hilo de la historia), «seccion» (una llamada a Astra por sección) y «armar» (el código
+   une todo y verifica; no usa Astra). La web las encadena y lleva el estado entre pedidos.
+   -------------------------------------------------------------------------- */
 
-/**
- * Informe largo: un plan con el hilo de la historia y una llamada por sección. Una sección que no se logra no tumba
- * la presentación: se omite y se dice en los ajustes.
- */
-async function generarPorSecciones(d: Dependencias, p: Pedido, t0: number): Promise<Resultado> {
-  const ahora = d.ahora ?? Date.now;
-  const pensar = (t: string) => d.emitir("thinking", { text: t });
+const LIM_AGENDA = 60;
+const OMITIDA = (titulo: string) => `La sección «${titulo}» no se pudo redactar y no está en la presentación.`;
+
+export type ResultadoPlan = { modo: "una" } | { modo: "secciones"; plan: Plan; secciones: { n: number; titulo: string }[]; ajustes: string[] };
+
+/** ¿Va en una sola llamada o por secciones? Si es por secciones, pide a Astra el plan. */
+export async function planearSecciones(d: Dependencias, p: Pedido): Promise<ResultadoPlan> {
+  if (!conviertePorSecciones(p.informe, PRESUPUESTO_INFORME)) return { modo: "una" };
   const dividido = dividirInforme(p.informe);
   const libro = construirLibro(p.informe);
-  const total = dividido.secciones.length;
   const ajustes: string[] = [];
-  let reintento = false;
-
-  d.emitir("step", { id: "organizando", texto: `Planeando el hilo de ${total} secciones` });
-  let plan = null as ReturnType<typeof leerPlan>;
+  d.emitir("step", { id: "leyendo", texto: PASOS.leyendo });
+  d.emitir("step", { id: "organizando", texto: `Planeando el hilo de ${dividido.secciones.length} secciones` });
+  let plan: Plan | null = null;
   try {
-    const r = await d.llamar(mensajesPlan(p.tono, dividido, libro), pensar);
+    const r = await d.llamar(mensajesPlan(p.tono, dividido, libro), (t) => d.emitir("thinking", { text: t }));
     const lectura = leerJson(r.texto);
     plan = lectura.ok ? leerPlan(lectura.valor, dividido) : null;
   } catch (e) {
-    if (e instanceof ErrorPresentacion) throw e;
-    plan = null;
+    if (e instanceof ErrorPresentacion || (e && typeof e === "object" && "code" in e)) throw e;
   }
   if (!plan) {
     ajustes.push("No se pudo planear el hilo con Pilo; se usó un plan con los títulos del informe.");
     plan = planDeRespaldo(dividido);
   }
-  const mensajeDe = (n: number) => plan!.mensajes.find((m) => m.seccion === n)?.mensaje;
+  return { modo: "secciones", plan, secciones: dividido.secciones.map((s) => ({ n: s.n, titulo: s.titulo })), ajustes };
+}
 
-  let hechas = 0;
-  const redactadas = await enLotes(dividido.secciones, d.paralelo ?? 3, async (s) => {
-    const mensajes = mensajesSeccion(p.tono, s, total, mensajeDe(s.n), libroDeSeccion(libro, s));
-    const intentar = async (msgs: typeof mensajes) => {
-      const r = await d.llamar(msgs, () => {});
-      const lectura = leerJson(r.texto);
-      if (!lectura.ok) return { ok: false as const, crudo: r.texto, errores: [lectura.error] };
-      const v = validarPresentacion(envolverSeccion(lectura.valor), p.tono);
-      if (!v.ok) return { ok: false as const, crudo: r.texto, errores: v.errores };
-      return { ok: true as const, diapositivas: v.presentacion.diapositivas.slice(1, -1), ajustes: v.ajustes };
-    };
-    d.emitir("step", { id: "redactando", texto: `Redactando «${s.titulo}» (${++hechas} de ${total})` });
-    try {
-      let r = await intentar(mensajes);
-      if (!r.ok) {
-        reintento = true;
-        r = await intentar(mensajesReintento(mensajes, r.crudo, r.errores));
-      }
-      if (!r.ok) {
-        ajustes.push(`La sección «${s.titulo}» no se pudo redactar y no está en la presentación.`);
-        return [];
-      }
-      ajustes.push(...r.ajustes.map((a) => `«${s.titulo}»: ${a}`));
-      return r.diapositivas;
-    } catch (e) {
-      if (e instanceof ErrorPresentacion) throw e;
-      if (e && typeof e === "object" && "code" in e && ((e as { code: string }).code === "cancelado" || (e as { code: string }).code === "tiempo")) throw e;
-      ajustes.push(`La sección «${s.titulo}» no se pudo redactar y no está en la presentación.`);
-      return [];
+export interface SeccionRedactada {
+  n: number;
+  diapositivas: unknown[];
+  ajustes: string[];
+  reintento: boolean;
+}
+
+/** Redacta UNA sección con Astra. Una sección que no se logra devuelve cero diapositivas y lo dice. */
+export async function redactarSeccion(d: Dependencias, p: Pedido, n: number, planCrudo: unknown): Promise<SeccionRedactada> {
+  const dividido = dividirInforme(p.informe);
+  const s = dividido.secciones[n - 1];
+  if (!s) throw new ErrorPresentacion("Esa sección no existe en el informe.", "pedido", 400);
+  const plan = leerPlan(planCrudo, dividido) ?? planDeRespaldo(dividido);
+  const libro = construirLibro(p.informe);
+  const mensajes = mensajesSeccion(p.tono, s, dividido.secciones.length, plan.mensajes.find((m) => m.seccion === n)?.mensaje, libroDeSeccion(libro, s));
+  d.emitir("step", { id: "redactando", texto: `Redactando «${s.titulo}» (${n} de ${dividido.secciones.length})` });
+  const intentar = async (msgs: Mensaje[]) => {
+    const r = await d.llamar(msgs, (t) => d.emitir("thinking", { text: t }));
+    const lectura = leerJson(r.texto);
+    if (!lectura.ok) return { ok: false as const, crudo: r.texto, errores: [lectura.error] };
+    const v = validarPresentacion(envolverSeccion(lectura.valor), p.tono);
+    if (!v.ok) return { ok: false as const, crudo: r.texto, errores: v.errores };
+    return { ok: true as const, diapositivas: v.presentacion.diapositivas.slice(1, -1), ajustes: v.ajustes };
+  };
+  let reintento = false;
+  try {
+    let r = await intentar(mensajes);
+    if (!r.ok) {
+      reintento = true;
+      r = await intentar(mensajesReintento(mensajes, r.crudo, r.errores));
     }
-  });
+    if (!r.ok) return { n, diapositivas: [], ajustes: [OMITIDA(s.titulo)], reintento };
+    return { n, diapositivas: r.diapositivas, ajustes: r.ajustes.map((a) => `«${s.titulo}»: ${a}`), reintento };
+  } catch (e) {
+    const code = e && typeof e === "object" && "code" in e ? String((e as { code: string }).code) : "";
+    if (e instanceof ErrorPresentacion || code === "cancelado" || code === "tiempo") throw e;
+    return { n, diapositivas: [], ajustes: [OMITIDA(s.titulo)], reintento };
+  }
+}
 
-  // Armado por el código: portada, agenda, portada de cada sección con su mensaje, contenido y cierre.
-  const conContenido = dividido.secciones.filter((_, i) => redactadas[i].length);
+/** Une el plan y las secciones redactadas: portada, agenda, portadas de sección, contenido y cierre. Sin Astra. */
+export function armarPorSecciones(p: Pedido, planCrudo: unknown, redactadas: { n: number; diapositivas: unknown[] }[], ajustesPrevios: string[], pensamientoS: number, reintento: boolean): Resultado {
+  const dividido = dividirInforme(p.informe);
+  const plan = leerPlan(planCrudo, dividido) ?? planDeRespaldo(dividido);
+  const mensajeDe = (n: number) => plan.mensajes.find((m) => m.seccion === n)?.mensaje;
+  const deLa = (n: number) => redactadas.find((r) => r.n === n)?.diapositivas ?? [];
+  const conContenido = dividido.secciones.filter((s) => deLa(s.n).length);
   const agenda = conContenido.slice(0, 8).map((s) => ({ titulo: s.titulo.slice(0, LIM_AGENDA), ...(mensajeDe(s.n) ? { detalle: mensajeDe(s.n)!.slice(0, 130) } : {}) }));
   const crudo: unknown[] = [{ tipo: "portada", titulo: plan.titulo, subtitulo: plan.subtitulo, ...(plan.etiqueta ? { etiqueta: plan.etiqueta } : {}) }];
   if (agenda.length >= 2) crudo.push({ tipo: "agenda", titulo: "Recorrido", items: agenda });
-  dividido.secciones.forEach((s, i) => {
-    if (!redactadas[i].length) return;
-    crudo.push({ tipo: "seccion", numero: String(conContenido.indexOf(s) + 1).padStart(2, "0"), titulo: s.titulo.slice(0, 90), ...(mensajeDe(s.n) ? { bajada: mensajeDe(s.n) } : {}) });
-    crudo.push(...redactadas[i]);
+  conContenido.forEach((s, i) => {
+    crudo.push({ tipo: "seccion", numero: String(i + 1).padStart(2, "0"), titulo: s.titulo.slice(0, 90), ...(mensajeDe(s.n) ? { bajada: mensajeDe(s.n) } : {}) });
+    crudo.push(...deLa(s.n));
   });
   crudo.push({ tipo: "cierre", titulo: "Gracias" });
-
-  d.emitir("step", { id: "validando", texto: PASOS.validando });
   const v = validarPresentacion({ titulo: plan.titulo, diapositivas: crudo.slice(0, 200) }, p.tono);
   if (!v.ok) throw new ErrorPresentacion("Pilo no logró una presentación válida. Intente de nuevo o cambie el tono.", "presentacion_invalida", 422, v.errores);
   const { presentacion, no_verificado } = verificarPresentacion(v.presentacion, p.informe);
   if (presentacion.diapositivas.length < 3) throw new ErrorPresentacion("Tras quitar lo que el informe no respalda quedaron muy pocas diapositivas.", "presentacion_invalida", 422, ["Menos de 3 diapositivas tras la verificación."]);
   const revision = revisarPresentacion(presentacion, p.informe).map((a) => `Revisión: ${a}`);
-  return { presentacion, no_verificado, ajustes: [...ajustes, ...v.ajustes, ...revision], pensamiento_s: Math.round(Math.max(0, ahora() - t0) / 100) / 10, reintento };
+  return { presentacion, no_verificado, ajustes: [...ajustesPrevios, ...v.ajustes, ...revision], pensamiento_s: pensamientoS, reintento };
 }
-
-const LIM_AGENDA = 60;
 
 export async function generar(d: Dependencias, p: Pedido): Promise<Resultado> {
   const ahora = d.ahora ?? Date.now;
   const t0 = ahora();
   const paso = (id: keyof typeof PASOS) => d.emitir("step", { id, texto: PASOS[id] });
   const pensar = (t: string) => d.emitir("thinking", { text: t });
-
-  if (conviertePorSecciones(p.informe, PRESUPUESTO_INFORME)) {
-    paso("leyendo");
-    return generarPorSecciones(d, p, t0);
-  }
 
   paso("leyendo");
   const mensajes = mensajesPresentacion(p.tono, { informe: p.informe, duracion_min: p.duracion_min, enfoque: p.enfoque });

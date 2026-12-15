@@ -250,3 +250,195 @@
   .pr-print .pr-h1, .pr-print .pr-sub { text-shadow: none; }
   .pr-print .pr-sl:last-child { break-after: auto; page-break-after: auto; }
 }
+
+/* ---------- Presentaciones subidas (0317) ---------------------------------- */
+
+.pr-sub {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.pr-sub-zona {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  width: 100%;
+  min-height: 112px;
+  padding: var(--space-5);
+  color: var(--ink);
+  text-align: left;
+  background: var(--surface);
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    transform 160ms var(--ease-out),
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.pr-sub-zona:hover:not(:disabled),
+.pr-sub-zona.es-encima {
+  background: var(--brand-blue-soft);
+  border-color: var(--brand-blue-strong);
+}
+
+.pr-sub-zona.es-encima {
+  transform: scale(1.01);
+}
+
+.pr-sub-zona:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.pr-sub-zona.tiene-archivo {
+  border-style: solid;
+}
+
+.pr-sub-zona:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.pr-sub-icono {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--brand-blue-strong);
+  background: var(--brand-blue-soft);
+  border-radius: 50%;
+}
+
+.pr-sub-texto {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pr-sub-texto b {
+  overflow-wrap: anywhere;
+}
+
+.pr-sub-texto span {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.pr-sub-campo {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.pr-sub-campo input,
+.pr-sub-campo textarea {
+  padding: 0 var(--space-3);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
+.pr-sub-campo input {
+  min-height: 40px;
+}
+
+.pr-sub-campo textarea {
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+}
+
+.pr-sub-avance {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.pr-sub-pista {
+  height: 8px;
+  overflow: hidden;
+  background: var(--brand-blue-soft);
+  border-radius: 999px;
+}
+
+.pr-sub-barra {
+  width: 100%;
+  height: 100%;
+  background: var(--brand-blue-strong);
+  border-radius: inherit;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.pr-sub-acciones {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+}
+
+.pr-sub-lista {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pr-sub-cab {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pr-sub-cab h4 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.pr-sub-filas {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pr-sub-filas li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.pr-sub-dato {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pr-sub-dato b,
+.pr-sub-dato .inf-hint {
+  overflow-wrap: anywhere;
+}
+
+.pr-sub-nota {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.pr-sub-botones {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pr-sub-zona,
+  .pr-sub-zona.es-encima {
+    transform: none;
+    transition: none;
+  }
+}

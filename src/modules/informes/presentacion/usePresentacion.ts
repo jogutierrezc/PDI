@@ -4,7 +4,7 @@
    ========================================================================== */
 
 import { useCallback, useReducer, useRef } from "react";
-import { crearPresentacion, ErrorPresentacionCliente } from "./presentaciones";
+import { crearPresentacionPorFases, ErrorPresentacionCliente } from "./presentaciones";
 import type { PasoPresentacion, ResultadoPresentacion } from "./presentaciones";
 import { informeParaPresentacion } from "./modelo";
 import type { Tono } from "./modelo";
@@ -31,7 +31,7 @@ export function reducirGeneracion(e: EstadoGeneracion, a: AccionGeneracion): Est
     case "empezar":
       return { fase: "trabajando", pasos: [], pensamiento: "", desde: a.ahora, tono: a.tono };
     case "paso":
-      return e.fase === "trabajando" ? { ...e, pasos: e.pasos.some((p) => p.id === a.paso.id) ? e.pasos : [...e.pasos, a.paso] } : e;
+      return e.fase === "trabajando" ? { ...e, pasos: e.pasos.some((p) => p.id === a.paso.id) ? e.pasos.map((p) => (p.id === a.paso.id ? a.paso : p)) : [...e.pasos, a.paso] } : e;
     case "pensar":
       return e.fase === "trabajando" ? { ...e, pensamiento: (e.pensamiento + a.texto).slice(-MAX_PENSAMIENTO) } : e;
     case "listo":
@@ -63,7 +63,7 @@ export function usePresentacion() {
     enviar({ t: "empezar", tono: o.tono, ahora: Date.now() });
     try {
       const { informe } = informeParaPresentacion(o.entrada);
-      const r = await crearPresentacion(
+      const r = await crearPresentacionPorFases(
         { instancia_id: o.instancia_id, tono: o.tono, duracion_min: o.duracion_min, enfoque: o.enfoque?.trim() || undefined, informe },
         { signal: c.signal, onStep: (paso) => enviar({ t: "paso", paso }), onThinking: (texto) => enviar({ t: "pensar", texto }) },
       );

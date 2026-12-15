@@ -243,6 +243,21 @@ export function Visor(p: PropsVisor) {
     setExportando(false);
   }, [presentacion]);
 
+  // Descargar «fiel al diseño»: cada lámina como imagen, idéntica a la pantalla (no editable).
+  const [progresoFiel, setProgresoFiel] = useState("");
+  const bajarFiel = useCallback(async () => {
+    setExportando(true);
+    setFalloPptx("");
+    try {
+      const { descargarPptxFiel } = await import("./exportarFiel");
+      await descargarPptxFiel(presentacion, (h, t) => setProgresoFiel(`${h} de ${t}`));
+    } catch (e) {
+      setFalloPptx(`No se pudo crear el PowerPoint fiel al diseño: ${e instanceof Error ? e.message : "error desconocido"}.`);
+    }
+    setProgresoFiel("");
+    setExportando(false);
+  }, [presentacion]);
+
   // Imprimir / PDF a 16:9: todas las diapositivas en su página, con @page del tamaño del lienzo.
   const imprimir = useCallback(() => setImprimiendo(true), []);
   useEffect(() => {
@@ -361,6 +376,15 @@ export function Visor(p: PropsVisor) {
               title="Descargar en PowerPoint (.pptx) para editarla"
             >
               {exportando ? "Preparando…" : "Descargar PPTX"}
+            </button>
+            <button
+              type="button"
+              className="pr-btn"
+              onClick={() => void bajarFiel()}
+              disabled={exportando}
+              title="Descargar en PowerPoint con cada lámina como imagen: se ve idéntica a la pantalla, pero no se edita"
+            >
+              {exportando && progresoFiel ? `Lámina ${progresoFiel}…` : "PPTX fiel al diseño"}
             </button>
             <button
               type="button"

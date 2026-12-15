@@ -211,3 +211,38 @@ export function descripcionGrafica(d: { titulo: string; forma: string; unidad?: 
   const datos = d.series.map((s) => `${s.etiqueta}: ${textoValor(s.valor, s.unidad ?? d.unidad)}${s.meta !== undefined ? ` (meta ${textoValor(s.meta, s.unidad ?? d.unidad)})` : ""}`).join("; ");
   return `Gráfica de ${d.forma}. ${d.titulo}. ${datos}.`;
 }
+
+/* ---------- Láminas de comparación, pilar, indicadores y distribución ---------- */
+
+export type TonoEstado = "ok" | "cerca" | "pendiente" | "sin" | "";
+
+/** El tono (calmo) de una palabra de estado: lo cumplido en verde, lo pendiente en arena, sin rojo. */
+export function tonoEstado(t: string | undefined): TonoEstado {
+  const x = (t ?? "").trim().toLowerCase();
+  if (!x) return "";
+  if (/^(superad[oa]s?|cumplid[oa]s?|completad[oa]s?|logrado)$/.test(x)) return "ok";
+  if (/^(parcial|cerca|en proceso|en curso)$/.test(x)) return "cerca";
+  if (/^(rezagad[oa]s?|pendiente|sin iniciar|por fortalecer)$/.test(x)) return "pendiente";
+  if (/^sin meta$/.test(x)) return "sin";
+  return "";
+}
+
+/** El porcentaje (0 a 100) al comienzo de un texto como «27 % de la meta»; null si no trae. */
+export function porcentajeDe(t: string | undefined): number | null {
+  const m = (t ?? "").match(/(\d+(?:[.,]\d+)?)\s*%/);
+  if (!m) return null;
+  const n = Number(m[1].replace(",", "."));
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
+}
+
+/** Los anchos (0 a 100) de las dos barras pareadas: la mayor ocupa todo el carril. */
+export function anchosPareados(actual: number, anterior: number): { actual: number; anterior: number } {
+  const tope = Math.max(actual, anterior, 1e-9);
+  return { actual: (actual / tope) * 100, anterior: (anterior / tope) * 100 };
+}
+
+/** Las partes de la barra de distribución: su fracción (0 a 100) del total. */
+export function partesDistribucion(c: { valor: number }[]): number[] {
+  const total = c.reduce((a, x) => a + x.valor, 0);
+  return c.map((x) => (total > 0 ? (x.valor / total) * 100 : 0));
+}

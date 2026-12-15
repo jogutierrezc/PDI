@@ -6,11 +6,11 @@ import { presentacionEjemplo } from "../../src/modules/informes/presentacion/eje
 const base = () => JSON.parse(JSON.stringify(presentacionEjemplo));
 
 describe("validarPresentacion", () => {
-  it("acepta la presentación de ejemplo (los 12 tipos)", () => {
+  it("acepta la presentación de ejemplo (los 16 tipos)", () => {
     const v = validarPresentacion(base(), "institucional");
     expect(v.ok).toBe(true);
     if (v.ok) {
-      expect(new Set(v.presentacion.diapositivas.map((d) => d.tipo)).size).toBe(12);
+      expect(new Set(v.presentacion.diapositivas.map((d) => d.tipo)).size).toBe(16);
       expect(v.ajustes).toEqual([]);
     }
   });
@@ -42,16 +42,16 @@ describe("validarPresentacion", () => {
     if (!v.ok) expect(v.errores.join(" ")).toMatch(/portada/);
   });
 
-  it("repara: recorta un texto pasado de su límite y lo anota (no pide de nuevo)", () => {
+  it("repara: conserva entero un texto hasta el doble de su límite y lo anota; más allá lo recorta", () => {
     const p = base();
-        p.diapositivas[3].intro = "x".repeat(10) + " palabra".repeat(40); // ~330 caracteres (> 240, < 480)
+    const medio = "x".repeat(10) + " palabra".repeat(40); // ~330 caracteres (> 240, < 480)
+    p.diapositivas[3].intro = medio;
     const v = validarPresentacion(p, "institucional");
     expect(v.ok).toBe(true);
     if (v.ok) {
       const t = v.presentacion.diapositivas[3] as { intro?: string };
-      expect(t.intro!.length).toBeLessThanOrEqual(240);
-      expect(t.intro!.endsWith("…")).toBe(true);
-      expect(v.ajustes.join(" ")).toMatch(/recortado/);
+      expect(t.intro).toBe(medio.replace(/\s+/g, " ").trim());
+      expect(v.ajustes.join(" ")).toMatch(/se conservó entero/);
     }
     p.diapositivas[3].intro = "palabra ".repeat(80);
     const largo = validarPresentacion(p, "institucional");

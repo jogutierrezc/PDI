@@ -54,8 +54,12 @@ export async function animarEntrada(raiz: HTMLElement | null): Promise<() => voi
     { autoAlpha: 0, y: 28 },
     { autoAlpha: 1, y: 0, duration: DURACION_S, ease, delay: (i: number) => retrasoDe(orden[i], total), clearProps: "opacity,visibility,transform", overwrite: "auto" },
   );
+  // Las barras crecen desde su base junto con la entrada del bloque.
+  const barras = [...raiz.querySelectorAll<HTMLElement>("[data-barra]")];
+  const b = barras.length ? gsap.fromTo(barras, { scaleX: 0 }, { scaleX: 1, duration: 0.65, ease, delay: 0.25, stagger: 0.06, clearProps: "transform", overwrite: "auto" }) : null;
   return () => {
     t.kill();
-    gsap.set(bloques, { clearProps: "opacity,visibility,transform" });
+    b?.kill();
+    gsap.set([...bloques, ...barras], { clearProps: "opacity,visibility,transform" });
   };
 }

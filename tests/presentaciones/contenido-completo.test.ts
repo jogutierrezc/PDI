@@ -162,10 +162,13 @@ describe("tipo «grafica» en el esquema", () => {
     const v = conGrafica({ forma: "dona", series: Array.from({ length: 11 }, (_, i) => ({ etiqueta: `P${i}`, valor: i + 1 })) });
     expect(v.ok && (v.presentacion.diapositivas.find((d): d is DGrafica => d.tipo === "grafica" && d.titulo === "Gráfica")!.series.length)).toBe(MAX_ELEMENTOS_LAMINA.dona);
   });
-  it("el título va en la banda (≤28 caracteres): uno más largo se recorta y se anota", () => {
+  it("el título va en la banda (≤28 caracteres): uno más largo pasa entero a titular y la banda queda con sus primeras palabras", () => {
     const v = conGrafica({ forma: "barras", titulo: "Un título de gráfica larguísimo", series: [{ etiqueta: "A", valor: 1 }] });
-    expect(v.ok && v.ajustes.join(" ")).toMatch(/recortado/);
-    expect(v.ok && v.presentacion.diapositivas.some((d) => d.tipo === "grafica" && d.titulo.length <= 28)).toBe(true);
+    expect(v.ok && v.ajustes.join(" ")).toMatch(/pasó entero a titular/);
+    const g = v.ok ? v.presentacion.diapositivas.find((d) => d.tipo === "grafica") : undefined;
+    expect(g && g.titulo.length <= 28).toBe(true);
+    expect(g && (g as { titular?: string }).titular).toBe("Un título de gráfica larguísimo");
+    expect(g && g.titulo.includes("…")).toBe(false);
   });
 });
 

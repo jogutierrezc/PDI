@@ -54,3 +54,70 @@ describe("exportar a PowerPoint", () => {
     expect(Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f))).toHaveLength(presentacionEjemplo.diapositivas.length);
   });
 });
+
+
+describe("geometría del PowerPoint", () => {
+  const largo = "Resultados de investigación por dimensión estratégica del Plan de Desarrollo Institucional";
+  const duro: Presentacion = {
+    titulo: "Prueba de límites",
+    tono: "institucional",
+    diapositivas: [
+      ...todos.diapositivas,
+      { tipo: "comparativo", titulo: "Investigación", titular: "Los artículos publicados subieron 50 % frente al año anterior", etiqueta: "Artículos publicados", unidad: "artículos", anterior: { periodo: "2025", valor: 6 }, actual: { periodo: "2026", valor: 9 }, cambio: "+3 artículos · +50 %", lectura: ["La meta del año era de 12 artículos."], fuente: "Resultados por dimensión" },
+      { tipo: "pilar", titulo: "Alineación con el PDI", titular: largo, avance: "68 %", aporte: "Actualización de programas. ".repeat(30), filas: [{ valor: "4", texto: "programas" }, { valor: "30", texto: "docentes formados" }] },
+      { tipo: "indicadores", titulo: "Resultados", titular: largo, filas: Array.from({ length: 5 }, (_, i) => ({ nombre: `${largo} ${i}`, meta: "85 %", resultado: "84,2 %", frente: "99 % de la meta", estado: "Parcial", nota: "Nota de la unidad sobre este indicador." })) },
+      { tipo: "distribucion", titulo: "Síntesis de resultados", titular: largo, etiqueta: "Distribución de los indicadores", categorias: [{ etiqueta: "Cumplida", valor: 5, tono: "cumplida" }, { etiqueta: "Parcial", valor: 1, tono: "parcial" }, { etiqueta: "Rezagada", valor: 4, tono: "rezagada" }, { etiqueta: "Sin meta", valor: 14, tono: "sin_meta" }], lectura: "Cinco de diez indicadores con meta se cumplen." },
+      { tipo: "tabla", titulo: "Investigación", titular: "Cuatro indicadores de investigación están entre el 27 % y el 67 % de su meta", columnas: ["Indicador", "Meta", "Resultado"], filas: Array.from({ length: 8 }, (_, i) => [`${largo} ${i}`, "11", "3"]) },
+      { tipo: "texto", titulo: largo, parrafos: Array.from({ length: 6 }, () => "Texto largo del informe. ".repeat(40)) },
+      { tipo: "logros", titulo: "Logros", titular: largo, logros: Array.from({ length: 4 }, (_, i) => ({ titulo: `${largo} ${i}`, resultado: "r ".repeat(150), evidencia: "Anexo 1" })) },
+    ],
+  };
+
+  it("define la diapositiva con el tamaño del lienzo (13,333 × 7,5 in) y no con 10 × 5,63", async () => {
+    const zip = await abrir(duro);
+    const xml = await zip.file("ppt/presentation.xml")!.async("string");
+    const m = xml.match(/<p:sldSz cx="(\d+)" cy="(\d+)"/)!;
+    expect(Number(m[1])).toBe(12192000);
+    expect(Number(m[2])).toBe(6858000);
+  });
+
+  it("ningún objeto queda fuera de la diapositiva", async () => {
+    const zip = await abrir(duro);
+    const laminas = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+    expect(laminas.length).toBe(duro.diapositivas.length);
+    const fuera: string[] = [];
+    for (const f of laminas) {
+      const xml = await zip.file(f)!.async("string");
+      for (const m of xml.matchAll(/<a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/g)) {
+        const [x, y, w, h] = m.slice(1).map(Number);
+        if (x < 0 || y < 0 || x + w > 12192000 + 1000 || y + h > 6858000 + 1000) fuera.push(`${f}: ${x},${y} ${w}×${h}`);
+      }
+    }
+    expect(fuera).toEqual([]);
+  });
+
+  it("los títulos de la banda salen completos y sin «ajustar texto» (PowerPoint no lo aplica al abrir)", async () => {
+    const zip = await abrir(duro);
+    const todo = (await Promise.all(Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f)).map((f) => zip.file(f)!.async("string")))).join("");
+    expect(todo).toContain("Investigación");
+    expect(todo).toContain("Cuatro indicadores de investigación están entre el 27 % y el 67 % de su meta");
+    expect(todo).not.toContain("normAutofit");
+    expect(todo).not.toContain("…");
+  });
+});
+
+import { construirPptxFiel } from "./exportarFiel";
+
+describe("PPTX fiel al diseño", () => {
+  it("una imagen de página completa por diapositiva, con sus notas y el mismo tamaño del lienzo", async () => {
+    const png = "image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+    const pres = new PptxGenJS();
+    construirPptxFiel(pres, todos, todos.diapositivas.map(() => png));
+    const zip = await JSZip.loadAsync((await pres.write({ outputType: "nodebuffer" })) as Buffer);
+    expect(Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f))).toHaveLength(todos.diapositivas.length);
+    expect(Object.keys(zip.files).some((f) => f.startsWith("ppt/media/"))).toBe(true);
+    const n1 = Object.keys(zip.files).find((f) => /^ppt\/notesSlides\/notesSlide1\.xml$/.test(f));
+    expect(n1).toBeTruthy();
+    expect(await zip.file("ppt/presentation.xml")!.async("string")).toMatch(/<p:sldSz cx="12192000" cy="6858000"/);
+  });
+});

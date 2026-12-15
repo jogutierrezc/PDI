@@ -252,6 +252,8 @@ function Trabajo({ estado, onCancelar }: { estado: ReturnType<typeof usePresenta
   if (estado.fase !== "trabajando") return <p className="inf-sub">Listo.</p>;
   const hechos = new Set(pasos.map((p) => p.id));
   const ultimo = [...PASOS].reverse().find(([id]) => hechos.has(id))?.[0];
+  // Si el servidor da el detalle del paso (p. ej. «Redactando «Investigación» (2 de 6)»), se muestra ese.
+  const detalle = (id: string) => [...pasos].reverse().find((x) => x.id === id)?.texto || "";
   return (
     <div style={{ display: "grid", gap: 14 }} aria-live="polite">
       <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 6 }}>
@@ -261,7 +263,7 @@ function Trabajo({ estado, onCancelar }: { estado: ReturnType<typeof usePresenta
           return (
             <li key={id} style={{ display: "flex", gap: 8, alignItems: "center", color: visto ? "var(--ink)" : "var(--ink-faint, #8a97ad)", fontWeight: actual ? 700 : 500 }}>
               <span aria-hidden="true">{visto && !actual ? "✓" : actual ? "●" : "○"}</span>
-              {texto}
+              {(id === ultimo && detalle(id)) || texto}
               <span className="inf-sr">{visto && !actual ? " (hecho)" : actual ? " (en curso)" : " (pendiente)"}</span>
             </li>
           );

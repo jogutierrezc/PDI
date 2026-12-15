@@ -13,7 +13,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef } from "r
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { bandaCorta, fondoDe } from "../../../../supabase/functions/pilo-presentaciones/esquema";
 import type { Diapositiva } from "../../../../supabase/functions/pilo-presentaciones/esquema";
-import { COLORES_GRAFICA, IMAGEN_ANIMO, TEXTO_ANIMO, arcosDona, claseEstado, cuerpoCifra, cuerpoTitulo, descripcionGrafica, filaTotal, fondoUrl, fraccionProgreso, lineasDe, medidasTabla, partesBarra, partirEtiqueta, textoValor, topeEscala } from "./modelo";
+import { COLORES_GRAFICA, anchosPareados, partesDistribucion, porcentajeDe, tonoEstado, IMAGEN_ANIMO, TEXTO_ANIMO, arcosDona, claseEstado, cuerpoCifra, cuerpoTitulo, descripcionGrafica, filaTotal, fondoUrl, fraccionProgreso, lineasDe, medidasTabla, partesBarra, partirEtiqueta, textoValor, topeEscala } from "./modelo";
 import type { Ruta } from "./modelo";
 import "./presentacion.css";
 
@@ -191,10 +191,11 @@ function Seccion({ d }: { d: Extract<Diapositiva, { tipo: "seccion" }> }) {
 
 function Tabla({ d }: { d: Extract<Diapositiva, { tipo: "tabla" }> }) {
   const corta = bandaCorta(d.titulo);
-  const { cuerpo, relleno, anchos } = medidasTabla(d.columnas, d.filas, 1630, d.intro ? 520 : 590);
+  const { cuerpo, relleno, anchos } = medidasTabla(d.columnas, d.filas, 1630, (d.intro ? 520 : 590) - (d.titular ? 90 : 0));
   const nota = [d.nota, d.parte ? `Parte ${d.parte.n} de ${d.parte.de}` : ""].filter(Boolean).join(" · ");
   return (
     <Marco d={d} fondo={corta ? 4 : 3} clase="pr-l3" fijos={<><Banda titulo={d.titulo} corta={corta} /><Pilo d={d} x={1560} y={64} w={150} /></>}>
+      {d.titular && <Ed r={["titular"]} v={d.titular} as="h3" className="pr-titular" a={1} />}
       {d.intro && <Ed r={["intro"]} v={d.intro} as="p" className="pr-lead" a={1} />}
       <table className="pr-tab" data-a={2} style={{ fontSize: cuerpo }}>
         <thead>
@@ -233,6 +234,7 @@ function Tarjetas({ d }: { d: Extract<Diapositiva, { tipo: "tarjetas" }> }) {
   const tituloLargo = d.tarjetas.some((t) => lineasDe(t.titulo.length, 38, ancho) > 1);
   return (
     <Marco d={d} fondo={corta ? 4 : 3} clase="pr-l3" fijos={<><Banda titulo={d.titulo} corta={corta} /><Pilo d={d} x={1560} y={64} w={150} /></>}>
+      {d.titular && <Ed r={["titular"]} v={d.titular} as="h3" className="pr-titular" a={1} />}
       {d.intro && <Ed r={["intro"]} v={d.intro} as="p" className="pr-lead" a={1} />}
       <div className="pr-row">
         {d.tarjetas.map((t, i) => (
@@ -262,6 +264,7 @@ function Cifras({ d }: { d: Extract<Diapositiva, { tipo: "cifras" }> }) {
   const etiquetaLarga = d.cifras.some((c) => lineasDe(c.etiqueta.length, 34, ancho) > 1);
   return (
     <Marco d={d} fondo={corta ? 4 : 3} clase="pr-l3" fijos={<><Banda titulo={d.titulo} corta={corta} /><Pilo d={d} x={1560} y={64} w={150} /></>}>
+      {d.titular && <Ed r={["titular"]} v={d.titular} as="h3" className="pr-titular" a={1} />}
       {d.intro && <Ed r={["intro"]} v={d.intro} as="p" className="pr-lead" a={1} />}
       <div className="pr-row">
         {d.cifras.map((c, i) => (
@@ -451,6 +454,7 @@ function Grafica({ d }: { d: Extract<Diapositiva, { tipo: "grafica" }> }) {
   const conMeta = d.series.some((s) => s.meta !== undefined);
   return (
     <Marco d={d} fondo={corta ? 4 : 3} clase="pr-l3" fijos={<><Banda titulo={d.titulo} corta={corta} /><Pilo d={d} x={1560} y={64} w={150} /></>}>
+      {d.titular && <Ed r={["titular"]} v={d.titular} as="h3" className="pr-titular" a={1} />}
       {d.intro && <Ed r={["intro"]} v={d.intro} as="p" className="pr-lead" a={1} />}
       <figure className="pr-fig" role="group" aria-label={descripcionGrafica(d)} data-forma={d.forma}>
         {d.forma === "columnas" ? <ColumnasSvg d={d} /> : d.forma === "dona" ? <DonaSvg d={d} /> : <BarrasSvg d={d} progreso={d.forma === "progreso"} />}
@@ -483,6 +487,7 @@ function Logros({ d }: { d: Extract<Diapositiva, { tipo: "logros" }> }) {
   const corta = bandaCorta(d.titulo);
   return (
     <Marco d={d} fondo={corta ? 4 : 3} clase="pr-l3" fijos={<><Banda titulo={d.titulo} corta={corta} /><Pilo d={d} x={1560} y={64} w={150} /></>}>
+      {d.titular && <Ed r={["titular"]} v={d.titular} as="h3" className="pr-titular" a={1} />}
       {d.intro && <Ed r={["intro"]} v={d.intro} as="p" className="pr-lead" a={1} />}
       <div className="pr-row">
         {d.logros.map((l, i) => (
@@ -585,6 +590,133 @@ function Cierre({ d }: { d: Extract<Diapositiva, { tipo: "cierre" }> }) {
   );
 }
 
+const Titular = ({ d }: { d: { titular?: string } }) => (d.titular ? <Ed r={["titular"]} v={d.titular} as="h3" className="pr-titular" a={1} /> : null);
+
+function Comparativo({ d }: { d: Extract<Diapositiva, { tipo: "comparativo" }> }) {
+  const corta = bandaCorta(d.titulo);
+  const w = anchosPareados(d.actual.valor, d.anterior.valor);
+  return (
+    <Marco d={d} fondo={corta ? 4 : 3} clase="pr-l3" fijos={<><Banda titulo={d.titulo} corta={corta} /><Pilo d={d} x={1560} y={64} w={150} /></>}>
+      <Titular d={d} />
+      <div className="pr-cmp">
+        <div className="pr-cmp-g">
+          <Ed r={["etiqueta"]} v={d.etiqueta} as="p" className="pr-cmp-cap" a={2} />
+          {([["anterior", d.anterior, w.anterior, "pr-cmp-b--ant"], ["actual", d.actual, w.actual, "pr-cmp-b--act"]] as const).map(([k, x, ancho, cl], i) => (
+            <div className="pr-cmp-f" data-a={3 + i} key={k}>
+              <Ed r={[k, "periodo"]} v={x.periodo} as="span" className="pr-cmp-y" />
+              <div className="pr-cmp-p">
+                <div className={`pr-cmp-b ${cl}`} data-barra style={{ width: `${Math.max(2, ancho * 0.74)}%` }} />
+                <span className="pr-cmp-v">{textoValor(x.valor, d.unidad)}</span>
+              </div>
+            </div>
+          ))}
+          {d.cambio && <Ed r={["cambio"]} v={d.cambio} as="p" className="pr-cmp-d" a={5} />}
+        </div>
+        {!!d.lectura?.length && (
+          <div className="pr-cmp-l" data-a={6}>
+            {d.lectura.map((t, i) => <Ed key={i} r={["lectura", i]} v={t} as="p" />)}
+          </div>
+        )}
+      </div>
+      {d.fuente && <Ed r={["fuente"]} v={d.fuente} as="p" className="pr-note" a={7} />}
+    </Marco>
+  );
+}
+
+function Pilar({ d }: { d: Extract<Diapositiva, { tipo: "pilar" }> }) {
+  const corta = bandaCorta(d.titulo);
+  const pct = porcentajeDe(d.avance);
+  return (
+    <Marco d={d} fondo={corta ? 4 : 3} clase="pr-l3" fijos={<><Banda titulo={d.titulo} corta={corta} /><Pilo d={d} x={1560} y={64} w={150} /></>}>
+      <Titular d={d} />
+      <div className="pr-pil">
+        <div className="pr-pil-i" data-a={2}>
+          <Ed r={["avance"]} v={d.avance} as="p" className="pr-pil-n" />
+          <Ed r={["etiqueta_avance"]} v={d.etiqueta_avance ?? "Avance del pilar"} as="p" className="pr-pil-l" />
+          {pct !== null && <div className="pr-pil-pista"><i data-barra style={{ width: `${pct}%` }} /></div>}
+        </div>
+        <div className="pr-pil-d">
+          <p className="pr-pil-h" data-a={3}>Aporte de la unidad</p>
+          <Ed r={["aporte"]} v={d.aporte} as="p" className="pr-just" a={4} />
+          {!!d.filas?.length && (
+            <div className="pr-pil-f" data-a={5}>
+              {d.filas.map((f, i) => (
+                <div key={i}>
+                  <Ed r={["filas", i, "valor"]} v={f.valor} as="b" />
+                  <Ed r={["filas", i, "texto"]} v={f.texto} as="span" />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </Marco>
+  );
+}
+
+function Indicadores({ d }: { d: Extract<Diapositiva, { tipo: "indicadores" }> }) {
+  const corta = bandaCorta(d.titulo);
+  const nota = [d.nota, d.parte ? `Parte ${d.parte.n} de ${d.parte.de}` : ""].filter(Boolean).join(" · ");
+  return (
+    <Marco d={d} fondo={corta ? 4 : 3} clase="pr-l3" fijos={<><Banda titulo={d.titulo} corta={corta} /><Pilo d={d} x={1560} y={64} w={150} /></>}>
+      <Titular d={d} />
+      <table className="pr-tab pr-ind" data-a={2}>
+        <colgroup><col style={{ width: "38%" }} /><col style={{ width: "13%" }} /><col style={{ width: "15%" }} /><col style={{ width: "14%" }} /><col style={{ width: "20%" }} /></colgroup>
+        <thead>
+          <tr><th>Indicador</th><th className="n">Año anterior</th><th className="n">Meta</th><th className="n">Resultado</th><th>Frente a la meta</th></tr>
+        </thead>
+        <tbody>
+          {d.filas.map((f, i) => {
+            const pct = porcentajeDe(f.frente);
+            const tono = tonoEstado(f.estado);
+            return (
+              <tr key={i}>
+                <td>
+                  <Ed r={["filas", i, "nombre"]} v={f.nombre} as="b" />
+                  {f.nota && <Ed r={["filas", i, "nota"]} v={f.nota} as="span" className="pr-ind-nota" />}
+                </td>
+                <td className="n">{f.anterior ?? "—"}</td>
+                <td className="n">{f.meta ?? "—"}{f.meta && f.unidad ? <i className="pr-ind-u">{f.unidad}</i> : null}</td>
+                <td className="n"><Ed r={["filas", i, "resultado"]} v={f.resultado} as="b" /></td>
+                <td>
+                  <div className="pr-ind-fr">
+                    {pct !== null && <div className="pr-ind-pista"><i data-barra className={`pr-t-${tono || "sin"}`} style={{ width: `${pct}%` }} /></div>}
+                    <span className={`pr-ind-e pr-t-${tono || "sin"}`}>{[f.frente, f.estado].filter(Boolean).join(" · ") || "—"}</span>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {nota && <Ed r={["nota"]} v={nota} as="p" className="pr-note" a={3} />}
+    </Marco>
+  );
+}
+
+function Distribucion({ d }: { d: Extract<Diapositiva, { tipo: "distribucion" }> }) {
+  const corta = bandaCorta(d.titulo);
+  const partes = partesDistribucion(d.categorias);
+  return (
+    <Marco d={d} fondo={corta ? 4 : 3} clase="pr-l3" fijos={<><Banda titulo={d.titulo} corta={corta} /><Pilo d={d} x={1560} y={64} w={150} /></>}>
+      <Titular d={d} />
+      <div className="pr-dis">
+        {d.etiqueta && <Ed r={["etiqueta"]} v={d.etiqueta} as="p" className="pr-dis-cap" a={2} />}
+        <div className="pr-dis-b" data-a={3}>
+          {d.categorias.map((c, i) => (
+            <div key={i} data-barra className={`pr-d-${c.tono}`} style={{ flex: `${Math.max(partes[i], 3)} 1 0` }} title={`${c.etiqueta}: ${c.valor}`}>{c.valor}</div>
+          ))}
+        </div>
+        <div className="pr-dis-l" data-a={4}>
+          {d.categorias.map((c, i) => <div key={i}><i className={`pr-d-${c.tono}`} /><Ed r={["categorias", i, "etiqueta"]} v={c.etiqueta} as="span" /></div>)}
+        </div>
+        {d.lectura && <Ed r={["lectura"]} v={d.lectura} as="p" className="pr-dis-lec" a={5} />}
+      </div>
+      {d.nota && <Ed r={["nota"]} v={d.nota} as="p" className="pr-note" a={6} />}
+    </Marco>
+  );
+}
+
 /** Una diapositiva, dibujada a 1920×1080. */
 export function Lamina({ d, editable = false, onEditar }: { d: Diapositiva; editable?: boolean; onEditar?: (ruta: Ruta, valor: string) => void }) {
   const cuerpo = (() => {
@@ -601,6 +733,10 @@ export function Lamina({ d, editable = false, onEditar }: { d: Diapositiva; edit
       case "evidencias": return <Evidencias d={d} />;
       case "texto": return <Texto d={d} />;
       case "cierre": return <Cierre d={d} />;
+      case "comparativo": return <Comparativo d={d} />;
+      case "pilar": return <Pilar d={d} />;
+      case "indicadores": return <Indicadores d={d} />;
+      case "distribucion": return <Distribucion d={d} />;
     }
   })();
   return <ProveedorEdicion value={{ activa: editable, editar: onEditar }}>{cuerpo}</ProveedorEdicion>;

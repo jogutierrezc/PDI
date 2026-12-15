@@ -19,7 +19,7 @@ export const POR_COMPLETAR = "[por completar]";
 /** Estados de ánimo de Pilo que el modelo puede pedir; el visor los lleva a imágenes reales. */
 export const ANIMOS = ["feliz", "piensa", "idea", "excelente"] as const;
 export type Animo = (typeof ANIMOS)[number];
-export const TIPOS = ["portada", "agenda", "seccion", "tabla", "tarjetas", "cifras", "cumplimiento", "grafica", "logros", "evidencias", "texto", "cierre"] as const;
+export const TIPOS = ["portada", "agenda", "seccion", "tabla", "tarjetas", "cifras", "cumplimiento", "grafica", "logros", "evidencias", "texto", "cierre", "comparativo", "pilar", "indicadores", "distribucion"] as const;
 export type TipoDiapositiva = (typeof TIPOS)[number];
 
 export const MAX_FILAS_TABLA = 8;
@@ -29,7 +29,7 @@ export const MAX_NOTAS = 900;
 /** Cuánto se pasó un texto del límite para anotarlo como «muy por encima» (siempre se recorta; no se pide de nuevo). */
 export const HOLGURA = 2;
 /** Cuánto cabe en una lámina antes de pasar a una de continuación. */
-export const MAX_ELEMENTOS_LAMINA = { tarjetas: 4, cifras: 4, logros: 4, cumplimiento: 6, anexos: 6, barras: 10, columnas: 8, progreso: 8, dona: 8 } as const;
+export const MAX_ELEMENTOS_LAMINA = { tarjetas: 4, cifras: 4, logros: 4, cumplimiento: 6, indicadores: 5, anexos: 6, barras: 10, columnas: 8, progreso: 8, dona: 8 } as const;
 /** Una lámina de texto admite unas 12 líneas de ~68 caracteres: más allá, el texto sigue en otra lámina. */
 export const LINEAS_TEXTO = 12;
 export const CARACTERES_LINEA = 68;
@@ -46,6 +46,12 @@ export const LIM = {
   etiqueta: 40,
   bajada: 240,
   intro: 240,
+  titular: 150,
+  lectura: 300,
+  aporte: 900,
+  nombreIndicador: 140,
+  celdaIndicador: 40,
+  notaIndicador: 200,
   nota: 240,
   celdaCabecera: 32,
   celda: 120,
@@ -79,22 +85,35 @@ export interface Comun {
 export interface DPortada extends Comun { tipo: "portada"; titulo: string; subtitulo: string; etiqueta?: string }
 export interface DAgenda extends Comun { tipo: "agenda"; titulo: string; items: { titulo: string; detalle?: string }[] }
 export interface DSeccion extends Comun { tipo: "seccion"; numero?: string; kicker?: string; titulo: string; bajada?: string }
-export interface DTabla extends Comun { tipo: "tabla"; titulo: string; intro?: string; columnas: string[]; filas: string[][]; nota?: string }
-export interface DTarjetas extends Comun { tipo: "tarjetas"; titulo: string; intro?: string; tarjetas: { titulo: string; cifra?: string; texto: string; pie?: string }[]; destacado?: { etiqueta: string; valor: string } }
-export interface DCifras extends Comun { tipo: "cifras"; titulo: string; intro?: string; cifras: { valor: string; etiqueta: string; detalle?: string }[]; nota?: string }
+export interface DTabla extends Comun { tipo: "tabla"; titulo: string; titular?: string; intro?: string; columnas: string[]; filas: string[][]; nota?: string }
+export interface DTarjetas extends Comun { tipo: "tarjetas"; titulo: string; titular?: string; intro?: string; tarjetas: { titulo: string; cifra?: string; texto: string; pie?: string }[]; destacado?: { etiqueta: string; valor: string } }
+export interface DCifras extends Comun { tipo: "cifras"; titulo: string; titular?: string; intro?: string; cifras: { valor: string; etiqueta: string; detalle?: string }[]; nota?: string }
 export interface FilaCumplimiento { dimension: string; completadas: number; en_proceso: number; pendientes: number }
 export interface DCumplimiento extends Comun { tipo: "cumplimiento"; titulo: string; filas: FilaCumplimiento[]; resumen?: { valor: string; etiqueta: string }[]; nota?: string }
 export const FORMAS_GRAFICA = ["barras", "columnas", "dona", "progreso"] as const;
 export type FormaGrafica = (typeof FORMAS_GRAFICA)[number];
 export interface SerieGrafica { etiqueta: string; valor: number; meta?: number; unidad?: string }
 /** Gráfica con datos del informe: barras horizontales, columnas, dona o barras de progreso (valor frente a meta). */
-export interface DGrafica extends Comun { tipo: "grafica"; forma: FormaGrafica; titulo: string; intro?: string; unidad?: string; series: SerieGrafica[]; nota?: string }
-export interface DLogros extends Comun { tipo: "logros"; titulo: string; intro?: string; logros: { titulo: string; resultado: string; evidencia?: string }[] }
+export interface DGrafica extends Comun { tipo: "grafica"; forma: FormaGrafica; titulo: string; titular?: string; intro?: string; unidad?: string; series: SerieGrafica[]; nota?: string }
+export interface DLogros extends Comun { tipo: "logros"; titulo: string; titular?: string; intro?: string; logros: { titulo: string; resultado: string; evidencia?: string }[] }
 export interface DEvidencias extends Comun { tipo: "evidencias"; titulo: string; anexos: { n: string; documento: string; descripcion?: string }[]; fuentes: string[]; enlaces?: { texto: string; url: string }[] }
 export interface DTexto extends Comun { tipo: "texto"; eyebrow?: string; titulo: string; parrafos?: string[]; puntos?: string[] }
 export interface DCierre extends Comun { tipo: "cierre"; titulo: string; contacto?: string }
 
-export type Diapositiva = DPortada | DAgenda | DSeccion | DTabla | DTarjetas | DCifras | DCumplimiento | DGrafica | DLogros | DEvidencias | DTexto | DCierre;
+
+/** Un valor frente al del periodo anterior: barras pareadas con el cambio calculado (el «cambio» viene del libro de cifras). */
+export interface DComparativo extends Comun { tipo: "comparativo"; titulo: string; titular?: string; etiqueta: string; unidad?: string; actual: { periodo: string; valor: number }; anterior: { periodo: string; valor: number }; cambio?: string; lectura?: string[]; fuente?: string }
+/** Un pilar del plan: su avance, el aporte de la unidad y hasta 4 cifras de apoyo. */
+export interface DPilar extends Comun { tipo: "pilar"; titulo: string; titular?: string; avance: string; etiqueta_avance?: string; aporte: string; filas?: { valor: string; texto: string }[] }
+export interface FilaIndicadorLamina { nombre: string; unidad?: string; anterior?: string; meta?: string; resultado: string; frente?: string; estado?: string; nota?: string }
+/** Indicadores con su año anterior, meta, resultado y avance frente a la meta; la nota de la unidad va en la misma fila. */
+export interface DIndicadores extends Comun { tipo: "indicadores"; titulo: string; titular?: string; filas: FilaIndicadorLamina[]; nota?: string }
+export const TONOS_DISTRIBUCION = ["cumplida", "parcial", "rezagada", "sin_meta", "otra"] as const;
+export type TonoDistribucion = (typeof TONOS_DISTRIBUCION)[number];
+/** Una sola barra con todas las categorías (cumplida, parcial, rezagada, sin meta) y su cuenta. */
+export interface DDistribucion extends Comun { tipo: "distribucion"; titulo: string; titular?: string; etiqueta?: string; categorias: { etiqueta: string; valor: number; tono: TonoDistribucion }[]; lectura?: string; nota?: string }
+
+export type Diapositiva = DPortada | DAgenda | DSeccion | DTabla | DTarjetas | DCifras | DCumplimiento | DGrafica | DLogros | DEvidencias | DTexto | DCierre | DComparativo | DPilar | DIndicadores | DDistribucion;
 
 export interface Presentacion {
   titulo: string;
@@ -173,7 +192,7 @@ function acortarFuente(v: unknown): unknown {
 }
 
 /** Un texto: limpio, dentro de su límite (con la holgura) y, si es obligatorio, no vacío. */
-function txt(v: unknown, max: number, ruta: string, c: Ctx, obligatorio = true): string {
+function txt(v: unknown, max: number, ruta: string, c: Ctx, obligatorio = true, estricto = false): string {
   if (typeof v === "number" && Number.isFinite(v)) v = String(v);
   if (v === undefined || v === null || v === "") {
     if (obligatorio) c.errores.push(`${ruta}: falta (use «${POR_COMPLETAR}» si el informe no lo trae).`);
@@ -188,6 +207,11 @@ function txt(v: unknown, max: number, ruta: string, c: Ctx, obligatorio = true):
   // El marcador de lo que falta cabe siempre, en cualquier campo.
   if (t === POR_COMPLETAR) return t;
   // Un texto largo se recorta (y se anota) en vez de tumbar la presentación: un reintento cuesta más que una frase cortada.
+  // Sin recortar lo que aún cabe: hasta el doble del límite el texto se conserva entero (el visor y el PowerPoint lo ajustan por medida).
+  if (!estricto && t.length > max && t.length <= max * HOLGURA) {
+    c.ajustes.push(`${ruta}: ${t.length} caracteres, por encima de los ${max} previstos; se conservó entero.`);
+    return t;
+  }
   if (t.length > max) {
     c.ajustes.push(`${ruta}: recortado de ${t.length} a ${max} caracteres${t.length > max * HOLGURA ? " (muy por encima del límite)" : ""}.`);
     return recortar(t, max);
@@ -254,7 +278,26 @@ const comun = (d: Record<string, unknown>, ruta: string, c: Ctx): Comun => {
   return out;
 };
 
-const banda = (v: unknown, ruta: string, c: Ctx) => txt(v, LIM.bandaTitulo, `${ruta}.titulo`, c);
+const banda = (v: unknown, ruta: string, c: Ctx) => txt(v, LIM.bandaTitulo, `${ruta}.titulo`, c, true, true);
+
+/**
+ * La banda de la plantilla lleva una etiqueta corta (≤ MAX_BANDA); el titular completo, que dice la conclusión,
+ * va debajo y no se recorta. Si el modelo puso un título más largo que la banda, ese título pasa entero a titular
+ * (salvo que ya traiga uno) y la banda recibe sus primeras palabras, sin puntos suspensivos.
+ */
+function bandaYTitular(d: Record<string, unknown>, ruta: string, c: Ctx): { titulo: string; titular?: string } {
+  const crudo = typeof d.titulo === "string" ? d.titulo.replace(/\s+/g, " ").trim() : "";
+  const propio = opt(d.titular, LIM.titular, `${ruta}.titular`, c);
+  if (crudo.length <= LIM.bandaTitulo) {
+    const titulo = txt(d.titulo, LIM.bandaTitulo, `${ruta}.titulo`, c, true, true);
+    return propio ? { titulo, titular: propio } : { titulo };
+  }
+  const corte = crudo.slice(0, LIM.bandaTitulo + 1);
+  const sp = corte.lastIndexOf(" ");
+  const titulo = (sp > LIM.bandaTitulo * 0.5 ? corte.slice(0, sp) : crudo.slice(0, LIM.bandaTitulo)).replace(/[\s,;:.]+$/, "");
+  c.ajustes.push(`${ruta}.titulo: era más largo que la banda (${crudo.length} caracteres); pasó entero a titular.`);
+  return { titulo, titular: propio ?? txt(crudo, LIM.titular, `${ruta}.titular`, c) };
+}
 
 function una(d: Record<string, unknown>, ruta: string, c: Ctx): Diapositiva | null {
   const tipo = String(d.tipo ?? "");
@@ -300,7 +343,7 @@ function una(d: Record<string, unknown>, ruta: string, c: Ctx): Diapositiva | nu
       });
       const intro = opt(d.intro, LIM.intro, `${ruta}.intro`, c);
       const nota = opt(d.nota, LIM.nota, `${ruta}.nota`, c);
-      return { tipo, ...k, titulo: banda(d.titulo, ruta, c), ...(intro ? { intro } : {}), columnas, filas, ...(nota ? { nota } : {}) };
+      return { tipo, ...k, ...bandaYTitular(d, ruta, c), ...(intro ? { intro } : {}), columnas, filas, ...(nota ? { nota } : {}) };
     }
     case "tarjetas": {
       const tarjetas = lista(d.tarjetas, 2, 12, `${ruta}.tarjetas`, c).map((x, i) => {
@@ -313,7 +356,7 @@ function una(d: Record<string, unknown>, ruta: string, c: Ctx): Diapositiva | nu
       const intro = opt(d.intro, LIM.intro, `${ruta}.intro`, c);
       let destacado: DTarjetas["destacado"];
       if (esObj(d.destacado)) destacado = { etiqueta: txt(d.destacado.etiqueta, LIM.cifraEtiqueta, `${ruta}.destacado.etiqueta`, c), valor: txt(d.destacado.valor, LIM.tarjetaCifra, `${ruta}.destacado.valor`, c) };
-      return { tipo, ...k, titulo: banda(d.titulo, ruta, c), ...(intro ? { intro } : {}), tarjetas, ...(destacado ? { destacado } : {}) };
+      return { tipo, ...k, ...bandaYTitular(d, ruta, c), ...(intro ? { intro } : {}), tarjetas, ...(destacado ? { destacado } : {}) };
     }
     case "cifras": {
       const cifras = lista(d.cifras, 2, 12, `${ruta}.cifras`, c).map((x, i) => {
@@ -324,7 +367,7 @@ function una(d: Record<string, unknown>, ruta: string, c: Ctx): Diapositiva | nu
       });
       const intro = opt(d.intro, LIM.intro, `${ruta}.intro`, c);
       const nota = opt(d.nota, LIM.nota, `${ruta}.nota`, c);
-      return { tipo, ...k, titulo: banda(d.titulo, ruta, c), ...(intro ? { intro } : {}), cifras, ...(nota ? { nota } : {}) };
+      return { tipo, ...k, ...bandaYTitular(d, ruta, c), ...(intro ? { intro } : {}), cifras, ...(nota ? { nota } : {}) };
     }
     case "cumplimiento": {
       const filas = lista(d.filas, 1, 12, `${ruta}.filas`, c).map((x, i) => {
@@ -363,7 +406,7 @@ function una(d: Record<string, unknown>, ruta: string, c: Ctx): Diapositiva | nu
       const intro = opt(d.intro, LIM.intro, `${ruta}.intro`, c);
       const unidad = opt(d.unidad, LIM.unidad, `${ruta}.unidad`, c);
       const nota = opt(d.nota, LIM.nota, `${ruta}.nota`, c);
-      return { tipo, ...k, forma, titulo: banda(d.titulo, ruta, c), ...(intro ? { intro } : {}), ...(unidad ? { unidad } : {}), series, ...(nota ? { nota } : {}) };
+      return { tipo, ...k, forma, ...bandaYTitular(d, ruta, c), ...(intro ? { intro } : {}), ...(unidad ? { unidad } : {}), series, ...(nota ? { nota } : {}) };
     }
     case "logros": {
       const logros = lista(d.logros, 1, 12, `${ruta}.logros`, c).map((x, i) => {
@@ -373,7 +416,55 @@ function una(d: Record<string, unknown>, ruta: string, c: Ctx): Diapositiva | nu
         return { titulo: txt(o.titulo, LIM.logroTitulo, `${ruta}.logros[${i}].titulo`, c), resultado: txt(o.resultado, LIM.logroTexto, `${ruta}.logros[${i}].resultado`, c), ...(evidencia ? { evidencia } : {}) };
       });
       const intro = opt(d.intro, LIM.intro, `${ruta}.intro`, c);
-      return { tipo, ...k, titulo: banda(d.titulo, ruta, c), ...(intro ? { intro } : {}), logros };
+      return { tipo, ...k, ...bandaYTitular(d, ruta, c), ...(intro ? { intro } : {}), logros };
+    }
+    case "comparativo": {
+      const periodo = (o: unknown, r: string) => {
+        const x = esObj(o) ? o : {};
+        if (!esObj(o)) c.errores.push(`${r}: debe ser un objeto {periodo, valor}.`);
+        return { periodo: txt(x.periodo, 30, `${r}.periodo`, c), valor: numero(x.valor, `${r}.valor`, c) };
+      };
+      const lectura = d.lectura === undefined ? [] : lista(d.lectura, 0, 2, `${ruta}.lectura`, c).map((x, i) => txt(x, LIM.lectura, `${ruta}.lectura[${i}]`, c));
+      const cambio = opt(d.cambio, 60, `${ruta}.cambio`, c);
+      const unidad = opt(d.unidad, LIM.unidad * 2, `${ruta}.unidad`, c);
+      const fuente = opt(d.fuente, LIM.nota, `${ruta}.fuente`, c);
+      return { tipo, ...k, ...bandaYTitular(d, ruta, c), etiqueta: txt(d.etiqueta, LIM.cifraEtiqueta, `${ruta}.etiqueta`, c), ...(unidad ? { unidad } : {}), actual: periodo(d.actual, `${ruta}.actual`), anterior: periodo(d.anterior, `${ruta}.anterior`), ...(cambio ? { cambio } : {}), ...(lectura.length ? { lectura } : {}), ...(fuente ? { fuente } : {}) };
+    }
+    case "pilar": {
+      const filas = d.filas === undefined ? [] : lista(d.filas, 0, 4, `${ruta}.filas`, c).map((x, i) => {
+        const o = esObj(x) ? x : {};
+        if (!esObj(x)) c.errores.push(`${ruta}.filas[${i}]: debe ser un objeto {valor, texto}.`);
+        return { valor: txt(o.valor, LIM.tarjetaCifra, `${ruta}.filas[${i}].valor`, c), texto: txt(o.texto, LIM.cifraEtiqueta, `${ruta}.filas[${i}].texto`, c) };
+      });
+      const etiqueta = opt(d.etiqueta_avance, 40, `${ruta}.etiqueta_avance`, c);
+      return { tipo, ...k, ...bandaYTitular(d, ruta, c), avance: txt(d.avance, LIM.tarjetaCifra, `${ruta}.avance`, c), ...(etiqueta ? { etiqueta_avance: etiqueta } : {}), aporte: txt(d.aporte, LIM.aporte, `${ruta}.aporte`, c), ...(filas.length ? { filas } : {}) };
+    }
+    case "indicadores": {
+      const filas = lista(d.filas, 1, 30, `${ruta}.filas`, c).map((x, i) => {
+        const o = esObj(x) ? x : {};
+        if (!esObj(x)) c.errores.push(`${ruta}.filas[${i}]: debe ser un objeto.`);
+        const celda = (v: unknown, k2: string, max: number) => opt(v, max, `${ruta}.filas[${i}].${k2}`, c);
+        const out: FilaIndicadorLamina = { nombre: txt(o.nombre, LIM.nombreIndicador, `${ruta}.filas[${i}].nombre`, c), resultado: txt(o.resultado, LIM.celdaIndicador, `${ruta}.filas[${i}].resultado`, c) };
+        for (const [campo, max] of [["unidad", 24], ["anterior", LIM.celdaIndicador], ["meta", LIM.celdaIndicador], ["frente", LIM.celdaIndicador], ["estado", 24], ["nota", LIM.notaIndicador]] as const) {
+          const v = celda(o[campo], campo, max);
+          if (v) out[campo] = v;
+        }
+        return out;
+      });
+      const nota = opt(d.nota, LIM.nota, `${ruta}.nota`, c);
+      return { tipo, ...k, ...bandaYTitular(d, ruta, c), filas, ...(nota ? { nota } : {}) };
+    }
+    case "distribucion": {
+      const categorias = lista(d.categorias, 2, 6, `${ruta}.categorias`, c).map((x, i) => {
+        const o = esObj(x) ? x : {};
+        if (!esObj(x)) c.errores.push(`${ruta}.categorias[${i}]: debe ser un objeto.`);
+        const tono = (TONOS_DISTRIBUCION as readonly string[]).includes(String(o.tono)) ? (o.tono as TonoDistribucion) : "otra";
+        return { etiqueta: txt(o.etiqueta, 30, `${ruta}.categorias[${i}].etiqueta`, c), valor: entero(o.valor, `${ruta}.categorias[${i}].valor`, c), tono };
+      });
+      const etiqueta = opt(d.etiqueta, LIM.cifraEtiqueta, `${ruta}.etiqueta`, c);
+      const lectura = opt(d.lectura, LIM.lectura, `${ruta}.lectura`, c);
+      const nota = opt(d.nota, LIM.nota, `${ruta}.nota`, c);
+      return { tipo, ...k, ...bandaYTitular(d, ruta, c), ...(etiqueta ? { etiqueta } : {}), categorias, ...(lectura ? { lectura } : {}), ...(nota ? { nota } : {}) };
     }
     case "evidencias": {
       const anexos = lista(d.anexos ?? [], 0, 30, `${ruta}.anexos`, c).map((x, i) => {
@@ -517,6 +608,7 @@ export function repartirListas(ds: Diapositiva[]): Diapositiva[] {
       case "tarjetas": return partirLista(d, d.tarjetas.length, M.tarjetas, (x, i, j) => ({ ...x, tarjetas: x.tarjetas.slice(i, j), ...(i > 0 ? { destacado: undefined } : {}) }));
       case "cifras": return partirLista(d, d.cifras.length, M.cifras, (x, i, j) => ({ ...x, cifras: x.cifras.slice(i, j) }));
       case "logros": return partirLista(d, d.logros.length, M.logros, (x, i, j) => ({ ...x, logros: x.logros.slice(i, j) }));
+      case "indicadores": return partirLista(d, d.filas.length, M.indicadores, (x, i, j) => ({ ...x, filas: x.filas.slice(i, j) }));
       case "cumplimiento": return partirLista(d, d.filas.length, M.cumplimiento, (x, i, j) => ({ ...x, filas: x.filas.slice(i, j), ...(i > 0 ? { resumen: undefined } : {}) }));
       case "evidencias": return partirLista(d, d.anexos.length, M.anexos, (x, i, j) => ({ ...x, anexos: x.anexos.slice(i, j), ...(i > 0 ? { fuentes: [], enlaces: undefined } : {}) }));
       case "grafica": return d.forma === "dona" ? [d] : partirLista(d, d.series.length, M[d.forma], (x, i, j) => ({ ...x, series: x.series.slice(i, j) }));

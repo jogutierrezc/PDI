@@ -13,6 +13,7 @@
    aquí (día, mes y año deben aparecer en el informe).
    ========================================================================== */
 
+import { construirLibro } from "./cifras.ts";
 import { POR_COMPLETAR } from "./esquema.ts";
 import type { Diapositiva, Presentacion } from "./esquema.ts";
 
@@ -125,7 +126,7 @@ function mapearTextos(d: Diapositiva, f: (t: string, campo: string) => string): 
   const rec = (v: unknown, campo: string): unknown => {
     if (typeof v === "string") return f(v, campo);
     if (Array.isArray(v)) return v.map((x, i) => rec(x, `${campo}[${i}]`));
-    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, k === "tipo" || k === "animo" ? x : rec(x, campo ? `${campo}.${k}` : k)]));
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, k === "tipo" || k === "animo" || k === "tono" || k === "periodo" ? x : rec(x, campo ? `${campo}.${k}` : k)]));
     return v;
   };
   return rec(d, "") as Diapositiva;
@@ -135,6 +136,10 @@ function mapearTextos(d: Diapositiva, f: (t: string, campo: string) => string): 
 
 export function verificarPresentacion(p: Presentacion, informe: unknown): { presentacion: Presentacion; no_verificado: NoVerificado[] } {
   const r = respaldoDelInforme(informe);
+  // Los cambios y porcentajes que calculó el libro de cifras valen en los textos («creció 77 %»); los valores de las
+  // gráficas y los conteos siguen exigiendo el número tal cual del informe.
+  const rTexto: Respaldo = { numeros: new Set(r.numeros), enlaces: r.enlaces };
+  for (const n of construirLibro(informe).numeros) for (const f of formasDeNumero(n)) rTexto.numeros.add(f);
   const no: NoVerificado[] = [];
   const diapositivas: Diapositiva[] = [];
   p.diapositivas.forEach((d0, idx) => {
@@ -155,6 +160,21 @@ export function verificarPresentacion(p: Presentacion, informe: unknown): { pres
         return; // sin filas respaldadas la diapositiva no tiene gráfica: se quita
       }
     }
+    if (d.tipo === "comparativo") {
+      // Los dos valores de las barras deben estar tal cual en el informe; si no, la lámina no se dibuja con medias verdades.
+      const malos = [d.actual.valor, d.anterior.valor].filter((n) => n !== 0 && !respaldado(String(n), r));
+      if (malos.length) {
+        for (const m of malos) no.push({ diapositiva: idx + 1, campo: "comparativo", valor: String(m), motivo: "cifra" });
+        return;
+      }
+    }
+    if (d.tipo === "distribucion") {
+      const malos = d.categorias.filter((x) => x.valor !== 0 && !respaldado(String(x.valor), r));
+      if (malos.length) {
+        for (const m of malos) no.push({ diapositiva: idx + 1, campo: `categorias(${m.etiqueta})`, valor: String(m.valor), motivo: "cifra" });
+        return;
+      }
+    }
     if (d.tipo === "grafica") {
       // Cada valor (y su meta) debe estar en el informe: una barra sin respaldo se quita, no se redondea ni se corrige.
       const series = d.series.filter((x) => {
@@ -169,7 +189,7 @@ export function verificarPresentacion(p: Presentacion, informe: unknown): { pres
       }
       d = { ...d, series };
     }
-    d = mapearTextos(d, (t, campo) => (campo === "numero" ? t : limpiar(t, r, campo, avisos, extra)));
+    d = mapearTextos(d, (t, campo) => (campo === "numero" ? t : limpiar(t, rTexto, campo, avisos, extra)));
     for (const a of avisos) no.push({ diapositiva: idx + 1, ...a });
     diapositivas.push(d);
   });

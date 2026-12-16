@@ -7,7 +7,6 @@
    ========================================================================== */
 
 import type { BloqueLibre, ContenidoSeccion } from "../types";
-import { estadoMeta } from "../vista/estados";
 import type { Ficha, TipoFicha } from "./fichas";
 
 export const GUIA_SINTESIS = "Síntesis ejecutiva breve por función sustantiva y proyecciones 2027, desde logros, acciones, cifras y retos. Puede retomar fichas de otras secciones.";
@@ -37,17 +36,8 @@ const porOficina = (fichas: Ficha[]) => {
 const tabla = (titulo: string, encabezados: string[], filas: string[][]): BloqueLibre[] => (filas.length ? [{ id: `cons-${titulo}`, tipo: "tabla", titulo, nota: "", origen: "Consolidador", cargada: new Date().toISOString(), encabezados, filas }] : []);
 
 export function tablasDeSintesis(fichas: Ficha[]): BloqueLibre[] {
-  const cuentas = porOficina(fichas).flatMap(([oficina, suyas]) => {
-    const e = suyas.flatMap((f) => (f.cifra ? (estadoMeta(f.cifra.actual, f.cifra.meta, f.cifra.mayorMejor) ?? []) : []));
-    const cumplen = e.filter((x) => x === "cumplida" || x === "superada").length;
-    const cerca = e.filter((x) => x === "parcial").length;
-    return e.length ? [{ oficina, v: [e.length, cumplen, cerca, e.length - cumplen - cerca] }] : [];
-  });
-  const fila = (nombre: string, v: number[]) => [nombre, ...v.map((x) => x.toLocaleString("es-CO"))];
-  const total = [0, 1, 2, 3].map((k) => cuentas.reduce((s, c) => s + c.v[k], 0));
   const de = (t: TipoFicha) => porOficina(fichas.filter((f) => f.tipo === t)).flatMap(([oficina, suyas]) => suyas.slice(0, POR_OFICINA).map((f) => ({ oficina, texto: f.texto })));
   return [
-    ...tabla("Resultados por oficina frente a la meta", ["Oficina", "Cifras con meta", "Cumplen", "Cerca de la meta", "Por fortalecer"], cuentas.length ? [...cuentas.map((c) => fila(c.oficina, c.v)), fila("Total", total)] : []),
     ...tabla("Logros por oficina", ["Oficina", "Logro"], de("logro").map((x) => [x.oficina, x.texto])),
     ...tabla("Retos y oportunidades para 2027", ["Oficina", "Reto", "Oportunidad"], de("reto").map((x) => [x.oficina, ...retoYOportunidad(x.texto)])),
   ];

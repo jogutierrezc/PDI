@@ -58,12 +58,11 @@ describe("numeroDe con decimales largos", () => {
 
 describe("síntesis y anexos del informe rectoral en el PDF", () => {
   const bloques = [{ id: "c", tipo: "tabla" as const, titulo: "Logros por oficina", nota: "", origen: "Consolidador", cargada: "", encabezados: ["Oficina", "Logro"], filas: [["Investigación", "Nuevo semillero"]] }];
-  it("el cumplimiento por oficina sale en barras", () => {
-    const h = html([seccion({ clave: "s7", tipo: "matriz", bloques: [{ ...bloques[0], titulo: "Resultados", encabezados: ["Oficina", "Cifras con meta", "Cumplen", "Cerca de la meta", "Por fortalecer"], filas: [["Investigación", "1.200", "900", "200", "100"]] }] })]);
-    expect(h).toContain("de las metas cumplidas");
-    expect(h).toContain("75 %");
-    expect(h).toContain("100 son oportunidades por fortalecer.");
-    expect(h).not.toContain("no cumplen");
+  it("no imprime el cumplimiento por oficina, aunque el informe ya lo tenga guardado", () => {
+    const h = html([seccion({ clave: "s7", tipo: "matriz", bloques: [{ ...bloques[0], titulo: "Resultados por oficina frente a la meta", encabezados: ["Oficina", "Cifras con meta", "Cumplen", "Cerca de la meta", "Por fortalecer"], filas: [["Investigación", "1.200", "900", "200", "100"]] }] })]);
+    expect(h).not.toContain("de las metas cumplidas");
+    expect(h).not.toContain("Resultados por oficina");
+    expect(h).not.toContain("por fortalecer");
   });
   it("imprimen el texto y las tablas que pasó el consolidador, sin avisar que están vacías", () => {
     const h = html([seccion({ clave: "s7", tipo: "matriz", texto: "Lectura del año.", bloques }), seccion({ clave: "s8", tipo: "anexos", bloques })]);

@@ -1653,32 +1653,7 @@
   }
 }
 
-/* Síntesis rectoral: lo logrado al frente, sin justificar. */
-.vi-logrado {
-  display: flex;
-  align-items: center;
-  gap: 6mm;
-  padding: 5mm 6mm;
-  border-radius: 2mm;
-  background: #072b58;
-  color: #fff;
-}
-.vi-logrado > b {
-  font-size: 15mm;
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.vi-logrado p {
-  margin: 0;
-  font-size: 3mm;
-  line-height: 1.45;
-}
-.vi-logrado strong {
-  display: block;
-  font-size: 4.6mm;
-}
+/* Síntesis rectoral: texto sin justificar. */
 .vi-t.vi-t-sint td,
 .vi-t.vi-t-sint td small {
   text-align: left;
@@ -1686,37 +1661,6 @@
 .vi-t.vi-t-sint td[data-num],
 .vi-t.vi-t-sint td[data-num] small {
   text-align: right;
-}
-.vi-t-sint td[data-num] b {
-  font-size: 4mm;
-  font-weight: 800;
-  color: #0f6b30;
-}
-.vi-barra {
-  display: flex;
-  height: 3.4mm;
-  margin-top: 1mm;
-  border-radius: 2mm;
-  overflow: hidden;
-  background: #f1ebe2;
-}
-.vi-barra .si {
-  background: #12833a;
-}
-.vi-barra .cerca {
-  background: #a8d5b3;
-}
-.vi-avanza {
-  margin: 0;
-  padding: 3mm 4mm;
-  border-radius: 2mm;
-  background: #f6f1ea;
-  font-size: 2.9mm;
-  line-height: 1.5;
-  color: #3d4a5e;
-}
-.vi-avanza b {
-  color: #072b58;
 }
 .vi-lista {
   margin: 0;

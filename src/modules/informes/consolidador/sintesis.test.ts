@@ -23,8 +23,7 @@ describe("síntesis y anexos del informe rectoral", () => {
     expect(paraSintesis(fichas).map((f) => f.id)).toEqual(["F1", "F2", "F3", "F4"]);
   });
   it("las tablas salen de lo que escribió cada oficina", () => {
-    const [resultados, logros, retos] = tablasDeSintesis(fichas) as { titulo: string; filas: string[][] }[];
-    expect(resultados.filas).toEqual([["Investigación", "2", "1", "0", "1"], ["Total", "2", "1", "0", "1"]]);
+    const [logros, retos] = tablasDeSintesis(fichas) as { titulo: string; filas: string[][] }[];
     expect(logros.filas).toEqual([["Investigación", "F3"]]);
     expect(retos.filas).toEqual([["Extensión", "F4", ""]]);
     expect(tablaDeAnexos(fichas)).toHaveLength(1);
@@ -38,6 +37,6 @@ describe("síntesis y anexos del informe rectoral", () => {
   it("volver a pasar las tablas no las duplica ni borra las propias", () => {
     const propia = { id: "m", tipo: "tabla" as const, titulo: "Mía", nota: "", origen: "", cargada: "", encabezados: ["a"], filas: [["1"]] };
     const una = conTablas({ bloques: [propia] }, tablasDeSintesis(fichas));
-    expect(conTablas(una, tablasDeSintesis(fichas)).bloques).toHaveLength(4);
+    expect(conTablas(una, tablasDeSintesis(fichas)).bloques).toHaveLength(3);
   });
 });

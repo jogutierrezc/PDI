@@ -13,6 +13,7 @@ import type { CifraVista } from "../cifras-vivas";
 import type { ModeloInforme } from "../ui/modelo";
 import { resolverDe } from "../ui/Texto";
 import { esClaveIndicador, nombreCriterioBase } from "../indicadores-manual";
+import { tablaRetirada } from "../consolidador/sintesis";
 import { detalleDePlan, hayDatosDeSintesis } from "../sintesis";
 import type { AccionSintesis, Sintesis } from "../sintesis";
 import type { IndicadorManual } from "../indicadores-manual";
@@ -352,7 +353,7 @@ export function entradaLibro(m: ModeloInforme, pilares: PilarRef[], anio: string
       driveLogros: def.tipo === "logros" ? (c.logros ?? []).flatMap((l) => l.drive ?? []) : [],
       drive: def.tipo === "libre" ? driveLibre(c) : def.tipo === "pdi" ? [...(c.drive ?? []), ...driveDeAlineacion(c)] : (c.drive ?? []),
       alineacion: def.tipo === "pdi" && tieneAlineacion(c) ? alineacionEntrada(c, resolver, pilares) : undefined,
-      bloques: def.tipo === "libre" || def.tipo === "matriz" || def.tipo === "anexos" ? (c.bloques ?? []).map((b): BloqueEntrada => (b.tipo === "texto" ? { tipo: "texto", texto: resolverTexto(b.texto, resolver).trim() } : b.tipo === "drive" ? { tipo: "drive", drive: b.drive } : { tipo: "tabla", titulo: b.titulo, nota: b.nota, encabezados: b.encabezados, filas: b.filas })).filter((b) => b.tipo !== "tabla" || b.filas.some((f) => f.some((x) => x.trim()))) : [],
+      bloques: def.tipo === "libre" || def.tipo === "matriz" || def.tipo === "anexos" ? (c.bloques ?? []).filter((b) => !tablaRetirada(b)).map((b): BloqueEntrada => (b.tipo === "texto" ? { tipo: "texto", texto: resolverTexto(b.texto, resolver).trim() } : b.tipo === "drive" ? { tipo: "drive", drive: b.drive } : { tipo: "tabla", titulo: b.titulo, nota: b.nota, encabezados: b.encabezados, filas: b.filas })).filter((b) => b.tipo !== "tabla" || b.filas.some((f) => f.some((x) => x.trim()))) : [],
       plan: planFilas,
       avancesPlan,
       evidenciasPlan,

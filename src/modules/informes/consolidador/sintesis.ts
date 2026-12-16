@@ -38,7 +38,6 @@ const tabla = (titulo: string, encabezados: string[], filas: string[][]): Bloque
 export function tablasDeSintesis(fichas: Ficha[]): BloqueLibre[] {
   const de = (t: TipoFicha) => porOficina(fichas.filter((f) => f.tipo === t)).flatMap(([oficina, suyas]) => suyas.slice(0, POR_OFICINA).map((f) => ({ oficina, texto: f.texto })));
   return [
-    ...tabla("Logros por oficina", ["Oficina", "Logro"], de("logro").map((x) => [x.oficina, x.texto])),
     ...tabla("Retos y oportunidades para 2027", ["Oficina", "Reto", "Oportunidad"], de("reto").map((x) => [x.oficina, ...retoYOportunidad(x.texto)])),
   ];
 }
@@ -50,8 +49,11 @@ export const tablaDeAnexos = (fichas: Ficha[]): BloqueLibre[] =>
     porOficina(fichas.filter((f) => f.tipo === "evidencia")).flatMap(([oficina, suyas]) => suyas.map((f) => [oficina, f.texto])),
   );
 
+/** «Logros por oficina» se retiró: solo recogía a las oficinas con fichas de logro. La que quedó guardada no se muestra. */
+export const tablaRetirada = (b: BloqueLibre): boolean => b.tipo === "tabla" && b.origen === "Consolidador" && b.titulo === "Logros por oficina";
+
 /** El contenido con las tablas puestas; las que ya estaban con ese título se reemplazan. */
 export function conTablas(contenido: ContenidoSeccion, nuevas: BloqueLibre[]): ContenidoSeccion {
   const titulos = new Set(nuevas.map((b) => (b.tipo === "tabla" ? b.titulo : "")));
-  return { ...contenido, bloques: [...(contenido.bloques ?? []).filter((b) => !(b.tipo === "tabla" && titulos.has(b.titulo))), ...nuevas] };
+  return { ...contenido, bloques: [...(contenido.bloques ?? []).filter((b) => !tablaRetirada(b) && !(b.tipo === "tabla" && titulos.has(b.titulo))), ...nuevas] };
 }

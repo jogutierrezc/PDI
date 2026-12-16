@@ -23,20 +23,22 @@ describe("síntesis y anexos del informe rectoral", () => {
     expect(paraSintesis(fichas).map((f) => f.id)).toEqual(["F1", "F2", "F3", "F4"]);
   });
   it("las tablas salen de lo que escribió cada oficina", () => {
-    const [logros, retos] = tablasDeSintesis(fichas) as { titulo: string; filas: string[][] }[];
-    expect(logros.filas).toEqual([["Investigación", "F3"]]);
+    const [retos] = tablasDeSintesis(fichas) as { titulo: string; filas: string[][] }[];
     expect(retos.filas).toEqual([["Extensión", "F4", ""]]);
     expect(tablaDeAnexos(fichas)).toHaveLength(1);
   });
-  it("van dos logros y dos retos por oficina, con su oportunidad", () => {
+  it("van dos retos por oficina, con su oportunidad", () => {
     const muchas = [1, 2, 3].flatMap((i) => [ficha(`L${i}`, { tipo: "logro" }), ficha(`R${i}`, { tipo: "reto", texto: `Reto: r${i} · Aprendizaje: a · Oportunidad: o${i} · Propuesta: p` })]);
-    const [logros, retos] = tablasDeSintesis(muchas) as { filas: string[][] }[];
-    expect(logros.filas).toHaveLength(2);
+    const [retos] = tablasDeSintesis(muchas) as { filas: string[][] }[];
     expect(retos.filas).toEqual([["Investigación", "r1", "o1"], ["Investigación", "r2", "o2"]]);
   });
   it("volver a pasar las tablas no las duplica ni borra las propias", () => {
     const propia = { id: "m", tipo: "tabla" as const, titulo: "Mía", nota: "", origen: "", cargada: "", encabezados: ["a"], filas: [["1"]] };
     const una = conTablas({ bloques: [propia] }, tablasDeSintesis(fichas));
-    expect(conTablas(una, tablasDeSintesis(fichas)).bloques).toHaveLength(3);
+    expect(conTablas(una, tablasDeSintesis(fichas)).bloques).toHaveLength(2);
+  });
+  it("quita la tabla de logros por oficina que quedó guardada", () => {
+    const vieja = { id: "v", tipo: "tabla" as const, titulo: "Logros por oficina", nota: "", origen: "Consolidador", cargada: "", encabezados: ["a"], filas: [["1"]] };
+    expect(conTablas({ bloques: [vieja] }, tablasDeSintesis(fichas)).bloques).toHaveLength(1);
   });
 });
